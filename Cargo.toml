@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 macroquad = "0.4.14"
-miscellaneous_grids = "0.1.0"
+miscellaneous_grids = "0.2.0"
 nalgebra = { version = "0.34.1", features = ["convert-glam027"] }
+slotmap = "1.1.1"
 small_slot_map = "0.1.0"
