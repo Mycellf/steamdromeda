@@ -1,0 +1,10 @@
+[package]
+name = "steamdromeda"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+macroquad = "0.4.14"
+miscellaneous_grids = "0.1.0"
+nalgebra = { version = "0.34.1", features = ["convert-glam027"] }
+small_slot_map = "0.1.0"
