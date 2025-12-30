@@ -1,5 +1,3 @@
-pub mod physics;
-
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2};
 

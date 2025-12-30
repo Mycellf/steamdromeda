@@ -1,3 +1,4 @@
+pub(crate) mod physics;
 pub(crate) mod world;
 
 use macroquad::{
@@ -10,7 +11,7 @@ use macroquad::{
 };
 use nalgebra::{Point2, Vector2, point, vector};
 
-use crate::world::{World, physics::Real};
+use crate::{physics::Real, world::World};
 
 pub const START_IN_FULLSCREEN: bool = true;
 pub const MAX_UPDATES_PER_TICK: usize = 4;
