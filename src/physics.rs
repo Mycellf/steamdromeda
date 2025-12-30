@@ -260,7 +260,7 @@ pub struct Constraint {
 }
 
 impl Constraint {
-    pub fn invert(&self, key_to_self: EntityKey) -> Self {
+    pub fn inverse(&self, key_to_self: EntityKey) -> Self {
         Self {
             target: key_to_self,
             offset: -self.offset,
@@ -269,14 +269,30 @@ impl Constraint {
 }
 
 impl Physics {
-    pub fn update_chunks(&mut self, axis: usize) {
+    pub fn new() -> Self {
+        Self {
+            entities: SlotMap::default(),
+            chunks: TileGrid::default(),
+            constraints: SecondaryMap::default(),
+            tiles: SmallSlotMap::default(),
+        }
+    }
+
+    pub fn update_chunks(&mut self, axis: Option<usize>) {
         for (_, chunk) in &mut self.chunks {
             chunk.clear();
         }
 
-        for (key, entity) in &mut self.entities {
-            for index in entity
-                .predicted_swept_volume(axis)
+        let bounds = |entity: &Entity| {
+            if let Some(axis) = axis {
+                entity.predicted_swept_volume(axis)
+            } else {
+                entity.world_bounding_box()
+            }
+        };
+
+        for (key, entity) in &self.entities {
+            for index in bounds(entity)
                 .into_tiles_inclusive(CHUNK_SIZE_PIXELS)
                 .indices()
             {

@@ -1,11 +1,17 @@
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2};
 
-pub struct World {}
+use crate::physics::Physics;
+
+pub struct World {
+    pub physics: Physics,
+}
 
 impl World {
     pub fn new() -> Self {
-        Self {}
+        Self {
+            physics: Physics::new(),
+        }
     }
 
     pub fn update(&mut self) {}
