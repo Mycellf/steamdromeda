@@ -298,9 +298,9 @@ dependencies = [
 
 [[package]]
 name = "miscellaneous_grids"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfb079448e7dea7f9a98539d77bdbb500e0afb666258c8f1739efe615634c26d"
+checksum = "20c0846d364aa231374df429f30aa8abcdfc9881826722f73257aba922740ae5"
 dependencies = [
  "nalgebra",
 ]

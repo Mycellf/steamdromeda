@@ -113,18 +113,18 @@ impl EntityTileShape {
 
 pub struct TileShapeOffsets {
     shape: EntityTileShape,
-    index: usize,
+    index: u8,
 }
 
 impl Iterator for TileShapeOffsets {
     type Item = TileIndexOffset;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.index < self.shape.area() {
+        if (self.index as usize) < self.shape.area() {
             let offset = if self.shape.is_rect() {
                 self.shape
                     .bounds()
-                    .linear_index_to_tile_index(self.index + 1)
+                    .linear_index_to_tile_index(self.index as usize + 1)
                     .unwrap()
                     .coords
             } else {
