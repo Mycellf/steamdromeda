@@ -29,7 +29,7 @@ pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
 #[derive(Clone, Debug)]
 pub struct Entity {
-    pub tiles: MultiTileGrid<EntityTile, EntityTileShape>,
+    pub tiles: MultiTileGrid<EntityTileData, EntityTileShape>,
 
     pub position: Point2<Real>,
     pub velocity: Vector2<Real>,
@@ -43,13 +43,28 @@ new_key_type! {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct EntityTile {
-    pub kind: TileKindKey,
+pub struct EntityTileData {
+    pub temperature: i16,
     pub animation_frame: u8,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct EntityTileShape {
+    pub kind: TileKindKey,
+    pub shape: TileShapeKind,
+    pub direction: TileDirection,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TileDirection {
+    Default,
+    CounterClockwise,
+    Flipped,
+    Clockwise,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum EntityTileShape {
+pub enum TileShapeKind {
     Rect1x1 = 0,
     Rect1x2,
     Rect1x3,
@@ -68,7 +83,7 @@ pub enum EntityTileShape {
     Rect4x4,
 }
 
-impl EntityTileShape {
+impl TileShapeKind {
     pub fn is_unit(self) -> bool {
         self == Self::Rect1x1
     }
@@ -112,7 +127,7 @@ impl EntityTileShape {
 }
 
 pub struct TileShapeOffsets {
-    shape: EntityTileShape,
+    shape: TileShapeKind,
     index: u8,
 }
 
@@ -140,7 +155,7 @@ impl Iterator for TileShapeOffsets {
     }
 }
 
-impl TileShape for EntityTileShape {
+impl TileShape for TileShapeKind {
     fn offsets(&self) -> impl Iterator<Item = TileIndexOffset> {
         TileShapeOffsets {
             shape: *self,
@@ -153,9 +168,19 @@ impl TileShape for EntityTileShape {
     }
 }
 
+impl TileShape for EntityTileShape {
+    fn offsets(&self) -> impl Iterator<Item = TileIndexOffset> {
+        self.shape.offsets()
+    }
+
+    fn bounds_hint(&self) -> Option<TileRect> {
+        self.shape.bounds_hint()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TileKind {
-    pub shape: EntityTileShape,
+    pub shape: TileShapeKind,
     /// Ordered default, ccw, flipped, cw
     pub bounding_boxes: [TileBounds; 4],
 }
