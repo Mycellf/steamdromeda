@@ -16,12 +16,15 @@ pub type Real = f64;
 
 pub struct Physics {
     pub entities: SlotMap<EntityKey, Entity>,
+    /// TODO: Keep this from using too much memory when objects get very far apart
     chunks: TileGrid<Vec<EntityKey>>,
 
     pub tiles: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
 }
 
-pub const TILE_SIZE: Real = 8.0;
+pub const TILE_SIZE_PIXELS: Real = 8.0;
+pub const CHUNK_SIZE_TILES: Real = 16.0;
+pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
 pub struct Entity {
     pub tiles: MultiTileGrid<EntityTile, EntityTileShape>,
@@ -104,8 +107,8 @@ impl Entity {
     pub fn local_bounding_box(&self) -> BoundingBox {
         let tile_bounds = self.tiles.bounds();
         BoundingBox::new(
-            tile_bounds.min_corner().map(|x| x as Real) * TILE_SIZE,
-            tile_bounds.size.map(|x| x as Real) * TILE_SIZE,
+            tile_bounds.min_corner().map(|x| x as Real) * TILE_SIZE_PIXELS,
+            tile_bounds.size.map(|x| x as Real) * TILE_SIZE_PIXELS,
         )
     }
 
@@ -135,7 +138,23 @@ impl Entity {
     }
 }
 
-impl Physics {}
+impl Physics {
+    pub fn update_chunks(&mut self, axis: usize) {
+        for (_, chunk) in &mut self.chunks {
+            chunk.clear();
+        }
+
+        for (key, entity) in &mut self.entities {
+            for index in entity
+                .predicted_swept_volume(axis)
+                .into_tiles_inclusive(CHUNK_SIZE_PIXELS)
+                .indices()
+            {
+                self.chunks[index].push(key);
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct BoundingBox {
@@ -202,20 +221,25 @@ impl BoundingBox {
         self.max.y
     }
 
-    pub fn into_tiles_inclusive(&self) -> TileRect {
-        self.into_tiles(Real::floor, Real::ceil)
+    pub fn into_tiles_inclusive(&self, tile_size: Real) -> TileRect {
+        self.into_tiles(tile_size, Real::floor, Real::ceil)
     }
 
-    pub fn into_tiles_exclusive(&self) -> TileRect {
-        self.into_tiles(Real::ceil, Real::floor)
+    pub fn into_tiles_exclusive(&self, tile_size: Real) -> TileRect {
+        self.into_tiles(tile_size, Real::ceil, Real::floor)
     }
 
-    pub fn into_tiles_round_to_min(&self) -> TileRect {
-        self.into_tiles(Real::floor, Real::floor)
+    pub fn into_tiles_round_to_min(&self, tile_size: Real) -> TileRect {
+        self.into_tiles(tile_size, Real::floor, Real::floor)
     }
 
-    fn into_tiles(&self, min_fn: impl Fn(Real) -> Real, max_fn: impl Fn(Real) -> Real) -> TileRect {
-        let scaled = self.scale(1.0 / TILE_SIZE);
+    fn into_tiles(
+        &self,
+        tile_size: Real,
+        min_fn: impl Fn(Real) -> Real,
+        max_fn: impl Fn(Real) -> Real,
+    ) -> TileRect {
+        let scaled = self.scale(1.0 / tile_size);
 
         let min_corner = point![
             min_fn(scaled.left()) as isize,
