@@ -298,9 +298,9 @@ dependencies = [
 
 [[package]]
 name = "miscellaneous_grids"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26a00e684dcbe8f4a441b6d6f7fca9f51972913e8f7cb8763525f959ced89c97"
+checksum = "bfb079448e7dea7f9a98539d77bdbb500e0afb666258c8f1739efe615634c26d"
 dependencies = [
  "nalgebra",
 ]
@@ -499,9 +499,9 @@ dependencies = [
 
 [[package]]
 name = "small_slot_map"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d38bb4092a382d5f6ef24a659a35d615d965264ae9fd98c897e8f63f668c270"
+checksum = "6943812564f96988a5e2867f485e892188561e5f93f55a08773f002387b9f151"
 
 [[package]]
 name = "steamdromeda"

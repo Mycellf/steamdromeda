@@ -1,23 +1,24 @@
-use std::sync::Arc;
-
 use miscellaneous_grids::{
     TileIndexOffset,
     multi_tile_grid::{MultiTileGrid, TileShape},
     tile_grid::{Empty, TileGrid},
     tile_rect::TileRect,
 };
-use nalgebra::{Point2, Vector2, point};
-use slotmap::{SlotMap, new_key_type};
+use nalgebra::{Point2, Vector2, point, vector};
+use slotmap::{SecondaryMap, SlotMap, new_key_type};
 use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
 use crate::UPDATE_DT;
 
 pub type Real = f64;
 
+#[derive(Clone, Debug)]
 pub struct Physics {
     pub entities: SlotMap<EntityKey, Entity>,
+
     /// TODO: Keep this from using too much memory when objects get very far apart
     chunks: TileGrid<Vec<EntityKey>>,
+    constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
 
     pub tiles: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
 }
@@ -26,6 +27,7 @@ pub const TILE_SIZE_PIXELS: Real = 8.0;
 pub const CHUNK_SIZE_TILES: Real = 16.0;
 pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
+#[derive(Clone, Debug)]
 pub struct Entity {
     pub tiles: MultiTileGrid<EntityTile, EntityTileShape>,
 
@@ -46,28 +48,120 @@ pub struct EntityTile {
     pub animation_frame: u8,
 }
 
-#[derive(Clone, Debug)]
-pub struct EntityTileShape {
-    pub bounding_boxes: Arc<TileGrid<TileBounds>>,
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum EntityTileShape {
+    Rect1x1 = 0,
+    Rect1x2,
+    Rect1x3,
+    Rect1x4,
+    Rect2x1,
+    Rect2x2,
+    Rect2x3,
+    Rect2x4,
+    Rect3x1,
+    Rect3x2,
+    Rect3x3,
+    Rect3x4,
+    Rect4x1,
+    Rect4x2,
+    Rect4x3,
+    Rect4x4,
 }
 
-pub struct TileKind {
-    /// Ordered default, ccw, flipped, cw
-    pub shape_rotations: [Arc<TileGrid<TileBounds>>; 4],
+impl EntityTileShape {
+    pub fn is_unit(self) -> bool {
+        self == Self::Rect1x1
+    }
+
+    pub fn is_rect(self) -> bool {
+        (self as usize) < 16
+    }
+
+    pub fn size(self) -> Vector2<usize> {
+        const WIDTH_MASK: u8 = 0b0011;
+        const HEIGHT_MASK: u8 = 0b1100;
+
+        vector![
+            (self as u8 & WIDTH_MASK) as usize,
+            (self as u8 >> 2 & HEIGHT_MASK) as usize,
+        ]
+    }
+
+    pub fn offset(self) -> Vector2<isize> {
+        if self.is_rect() {
+            vector![0, 0]
+        } else {
+            todo!()
+        }
+    }
+
+    pub fn bounds(self) -> TileRect {
+        TileRect {
+            origin: -Point2::from(self.offset()),
+            size: self.size(),
+        }
+    }
+
+    pub fn area(self) -> usize {
+        if self.is_rect() {
+            self.size().product()
+        } else {
+            todo!()
+        }
+    }
 }
 
-new_small_key_type! {
-    pub struct TileKindKey(u16);
+pub struct TileShapeOffsets {
+    shape: EntityTileShape,
+    index: usize,
+}
+
+impl Iterator for TileShapeOffsets {
+    type Item = TileIndexOffset;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.index < self.shape.area() {
+            let offset = if self.shape.is_rect() {
+                self.shape
+                    .bounds()
+                    .linear_index_to_tile_index(self.index + 1)
+                    .unwrap()
+                    .coords
+            } else {
+                todo!()
+            };
+
+            self.index += 1;
+
+            Some(offset)
+        } else {
+            None
+        }
+    }
 }
 
 impl TileShape for EntityTileShape {
     fn offsets(&self) -> impl Iterator<Item = TileIndexOffset> {
-        self.bounding_boxes.iter().map(|(offset, _)| offset.coords)
+        TileShapeOffsets {
+            shape: *self,
+            index: 0,
+        }
     }
 
     fn bounds_hint(&self) -> Option<TileRect> {
-        Some(self.bounding_boxes.bounds())
+        Some(self.bounds())
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct TileKind {
+    pub shape: EntityTileShape,
+    /// Ordered default, ccw, flipped, cw
+    pub bounding_boxes: [TileBounds; 4],
+}
+
+new_small_key_type! {
+    pub struct TileKindKey(u16);
 }
 
 #[derive(Clone, Debug)]
@@ -135,6 +229,42 @@ impl Entity {
     pub fn predicted_swept_volume(&self, axis: usize) -> BoundingBox {
         self.world_bounding_box()
             .expand_by(axis, self.predicted_displacement()[axis])
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ConstraintSet {
+    pub positive: Vec<Constraint>,
+    pub negative: Vec<Constraint>,
+}
+
+impl Default for ConstraintSet {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ConstraintSet {
+    pub fn new() -> Self {
+        Self {
+            positive: Vec::new(),
+            negative: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Constraint {
+    pub target: EntityKey,
+    pub offset: f64,
+}
+
+impl Constraint {
+    pub fn invert(&self, key_to_self: EntityKey) -> Self {
+        Self {
+            target: key_to_self,
+            offset: -self.offset,
+        }
     }
 }
 
