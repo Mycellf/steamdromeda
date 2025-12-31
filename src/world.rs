@@ -1,5 +1,3 @@
-use std::array;
-
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point};
 
@@ -16,29 +14,25 @@ impl World {
     pub fn new() -> Self {
         let mut physics = Physics::new();
 
-        let hull = physics.tiles.insert(TileKind {
-            shape: TileShapeKind::Rect1x1,
-            colliders: array::from_fn(|_| TileCollider {
+        let hull = physics.tiles.insert(TileKind::new(
+            TileShapeKind::Rect1x1,
+            TileCollider {
                 bounding_boxes: vec![BoundingBox {
                     min: point![0.0, 0.0],
                     max: point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS],
                 }],
-            }),
-        });
+            },
+        ));
 
-        let big_hull = physics.tiles.insert(TileKind {
-            shape: TileShapeKind::Rect2x1,
-            colliders: array::from_fn(|i| TileCollider {
+        let big_hull = physics.tiles.insert(TileKind::new(
+            TileShapeKind::Rect2x1,
+            TileCollider {
                 bounding_boxes: vec![BoundingBox {
                     min: point![0.0, 0.0],
-                    max: if i % 2 == 0 {
-                        point![TILE_SIZE_PIXELS * 2.0, TILE_SIZE_PIXELS]
-                    } else {
-                        point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS * 2.0]
-                    },
+                    max: point![TILE_SIZE_PIXELS * 2.0, TILE_SIZE_PIXELS],
                 }],
-            }),
-        });
+            },
+        ));
 
         physics.entities.insert({
             let mut entity = Entity::new(point![0.0, 0.0]);
@@ -72,7 +66,7 @@ impl World {
                     EntityTileShape {
                         kind: big_hull,
                         shape: TileShapeKind::Rect1x2,
-                        direction: TileDirection::Clockwise,
+                        direction: TileDirection::CounterClockwise,
                     },
                 )
                 .unwrap();

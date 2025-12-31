@@ -117,8 +117,7 @@ impl State {
     fn draw(&mut self) {
         window::clear_background(colors::BLACK);
 
-        let mut camera = Camera2D::from_display_rect(screen_rect());
-        camera.zoom.y *= -1.0;
+        let camera = Camera2D::from_display_rect(screen_rect());
         camera::set_camera(&camera);
 
         self.world.draw();

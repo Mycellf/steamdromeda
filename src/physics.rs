@@ -94,13 +94,23 @@ impl TileShapeKind {
     }
 
     pub fn size(self) -> Vector2<usize> {
-        const WIDTH_MASK: u8 = 0b0011;
-        const HEIGHT_MASK: u8 = 0b1100;
+        if self.is_rect() {
+            const WIDTH_MASK: u8 = 0b0011;
+            const HEIGHT_MASK: u8 = 0b1100;
 
-        vector![
-            (self as u8 & WIDTH_MASK) as usize + 1,
-            ((self as u8 & HEIGHT_MASK) >> 2) as usize + 1,
-        ]
+            const HEIGHT_OFFSET: usize = 2;
+
+            vector![
+                (self as u8 & WIDTH_MASK) as usize + 1,
+                ((self as u8 & HEIGHT_MASK) >> HEIGHT_OFFSET) as usize + 1,
+            ]
+        } else {
+            todo!()
+        }
+    }
+
+    pub fn pixel_size(self) -> Vector2<Real> {
+        self.size().map(|x| x as Real) * TILE_SIZE_PIXELS
     }
 
     pub fn offset(self) -> Vector2<isize> {
@@ -109,6 +119,14 @@ impl TileShapeKind {
         } else {
             todo!()
         }
+    }
+
+    pub fn pixel_offset(self) -> Vector2<Real> {
+        self.offset().map(|x| x as Real) * TILE_SIZE_PIXELS
+    }
+
+    pub fn pixel_bounds(self) -> BoundingBox {
+        BoundingBox::new(Point2::from(self.pixel_offset()), self.pixel_size())
     }
 
     pub fn bounds(self) -> TileRect {
@@ -124,6 +142,31 @@ impl TileShapeKind {
         } else {
             todo!()
         }
+    }
+
+    pub fn rotate_counter_clockwise(self) -> Self {
+        if self.is_rect() {
+            let size = self.size();
+            Self::rect_from_size(vector![size.y, size.x])
+                .expect("Existing bounds should be valid when flipped")
+        } else {
+            todo!()
+        }
+    }
+
+    pub fn rect_from_size(size: Vector2<usize>) -> Option<Self> {
+        const HEIGHT_OFFSET: usize = 2;
+
+        if size.x == 0 || size.x > 4 || size.y == 0 || size.y > 4 {
+            return None;
+        }
+
+        let width = size.x as u8 - 1;
+        let height = size.y as u8 - 1;
+
+        // SAFETY: All values within 0..=0xf are valid, which are exactly the values width and
+        // height will cover when compressed
+        Some(unsafe { std::mem::transmute::<u8, TileShapeKind>(width | (height << HEIGHT_OFFSET)) })
     }
 }
 
@@ -191,6 +234,23 @@ new_small_key_type! {
     pub struct TileKindKey(u16);
 }
 
+impl TileKind {
+    pub fn new(shape: TileShapeKind, mut collider: TileCollider) -> Self {
+        let mut shape_acc = shape;
+
+        Self {
+            shape,
+            colliders: std::array::from_fn(|_| {
+                let new_collider = collider.rotate_counter_clockwise(shape_acc.pixel_bounds());
+                shape_acc = shape_acc.rotate_counter_clockwise();
+                let old_collider = std::mem::replace(&mut collider, new_collider);
+
+                old_collider
+            }),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TileCollider {
     pub bounding_boxes: Vec<BoundingBox>,
@@ -200,6 +260,16 @@ impl TileCollider {
     pub const fn new() -> Self {
         Self {
             bounding_boxes: Vec::new(),
+        }
+    }
+
+    pub fn rotate_counter_clockwise(&self, bounds: BoundingBox) -> Self {
+        TileCollider {
+            bounding_boxes: self
+                .bounding_boxes
+                .iter()
+                .map(|bounding_box| bounding_box.rotate_counter_clockwise_within(bounds))
+                .collect(),
         }
     }
 }
@@ -246,11 +316,11 @@ impl Entity {
     }
 
     pub fn world_bounding_box_to_local(&self, bounding_box: BoundingBox) -> BoundingBox {
-        bounding_box.map_corners(|corner| self.world_point_to_local(corner))
+        bounding_box.map_corners_unchecked(|corner| self.world_point_to_local(corner))
     }
 
     pub fn local_bounding_box_to_world(&self, bounding_box: BoundingBox) -> BoundingBox {
-        bounding_box.map_corners(|corner| self.local_point_to_world(corner))
+        bounding_box.map_corners_unchecked(|corner| self.local_point_to_world(corner))
     }
 
     pub fn world_point_to_local(&self, point: Point2<Real>) -> Point2<Real> {
@@ -408,10 +478,24 @@ impl BoundingBox {
         self.max - self.min
     }
 
-    pub fn map_corners(&self, mut function: impl FnMut(Point2<Real>) -> Point2<Real>) -> Self {
+    pub fn map_corners(&self, function: impl FnMut(Point2<Real>) -> Point2<Real>) -> Self {
+        self.map_corners_unchecked(function).check_min_max()
+    }
+
+    pub fn map_corners_unchecked(
+        &self,
+        mut function: impl FnMut(Point2<Real>) -> Point2<Real>,
+    ) -> Self {
         Self {
             min: function(self.min),
             max: function(self.max),
+        }
+    }
+
+    pub fn check_min_max(&self) -> Self {
+        Self {
+            min: point![self.min.x.min(self.max.x), self.min.y.min(self.max.y)],
+            max: point![self.min.x.max(self.max.x), self.min.y.max(self.max.y)],
         }
     }
 
@@ -495,11 +579,11 @@ impl BoundingBox {
     }
 
     pub fn scale(&self, scale: Real) -> Self {
-        self.map_corners(|corner| corner * scale)
+        self.map_corners_unchecked(|corner| corner * scale)
     }
 
     pub fn translate(&self, translation: Vector2<Real>) -> Self {
-        self.map_corners(|corner| corner + translation)
+        self.map_corners_unchecked(|corner| corner + translation)
     }
 
     pub fn expand_by(&self, axis: usize, translation: Real) -> Self {
@@ -512,5 +596,15 @@ impl BoundingBox {
         }
 
         result
+    }
+
+    pub fn rotate_point_counter_clockwise(&self, point: Point2<Real>) -> Point2<Real> {
+        let point = point - self.min.coords;
+        let rotated_point = point![self.size().y - point.y, point.x];
+        rotated_point + self.min.coords
+    }
+
+    pub fn rotate_counter_clockwise_within(&self, bounds: BoundingBox) -> Self {
+        self.map_corners(|corner| bounds.rotate_point_counter_clockwise(corner))
     }
 }
