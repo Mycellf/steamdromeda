@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use macroquad::color::Color;
 use miscellaneous_grids::{
     TileIndexOffset,
@@ -13,9 +15,13 @@ use crate::UPDATE_DT;
 
 pub type Real = f64;
 
+pub const PIXELS_PER_METER: Real = TILE_SIZE_PIXELS;
+
 pub const TILE_SIZE_PIXELS: Real = 8.0;
 pub const CHUNK_SIZE_TILES: Real = 16.0;
 pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
+
+pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
 
 #[derive(Clone, Debug)]
 pub struct Physics {
@@ -32,9 +38,103 @@ impl Physics {
     pub fn new() -> Self {
         Self {
             entities: SlotMap::default(),
+
             chunks: TileGrid::default(),
             constraints: SecondaryMap::default(),
+
             tiles: TileKindSet::default(),
+        }
+    }
+
+    pub fn step(&mut self) {
+        for (_, entity) in &mut self.entities {
+            if entity.kind == EntityKind::Dynamic {
+                entity.step_before();
+            }
+        }
+
+        self.step_axis(0);
+        self.step_axis(1);
+
+        for (_, entity) in &mut self.entities {
+            if entity.kind == EntityKind::Dynamic {
+                entity.step_after();
+            }
+        }
+
+        self.update_chunk_occupants(None);
+    }
+
+    pub fn step_axis(&mut self, axis: usize) {
+        self.update_chunk_occupants(Some(axis));
+
+        // TODO: This system hardly works at all
+        let mut new_positions = SecondaryMap::with_capacity(self.entities.capacity());
+
+        for (key, entity) in &self.entities {
+            if entity.kind == EntityKind::Dynamic {
+                new_positions.insert(
+                    key,
+                    entity.position[axis] + entity.predicted_displacement()[axis],
+                );
+            }
+        }
+
+        for (key, constraints) in &self.constraints {
+            let Some(new_position) = new_positions.get_mut(key) else {
+                continue;
+            };
+
+            let (min_position, min_collision) = constraints[axis]
+                .keep_greater
+                .iter()
+                .map(|constraint| {
+                    (
+                        constraint.offset + self.entities[constraint.target].position[axis],
+                        Some(constraint.target),
+                    )
+                })
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap_or((Real::NEG_INFINITY, None));
+
+            let (max_position, max_collision) = constraints[axis]
+                .keep_less
+                .iter()
+                .map(|constraint| {
+                    (
+                        constraint.offset + self.entities[constraint.target].position[axis],
+                        Some(constraint.target),
+                    )
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap_or((Real::INFINITY, None));
+
+            let mut collision = None;
+
+            if min_position < max_position {
+                if *new_position < min_position {
+                    *new_position = min_position;
+                    collision = min_collision;
+                } else if *new_position > max_position {
+                    *new_position = max_position;
+                    collision = max_collision;
+                }
+            } else if min_position == max_position {
+                *new_position = min_position;
+                collision = min_collision;
+            }
+
+            let entity = &mut self.entities[key];
+
+            if collision.is_some() {
+                entity.velocity[axis] = 0.0;
+            }
+        }
+
+        for (key, entity) in &mut self.entities {
+            if entity.kind == EntityKind::Dynamic {
+                entity.position[axis] = new_positions[key];
+            }
         }
     }
 
@@ -66,6 +166,84 @@ impl Physics {
                 occupants.push(key);
             }
         }
+    }
+
+    pub fn add_constraint(
+        &mut self,
+        source: EntityKey,
+        target: EntityKey,
+        offset: f64,
+        direction: Ordering,
+        axis: usize,
+    ) {
+        let constraint = Constraint { target, offset };
+        let inverse = constraint.inverse(source);
+
+        if !self.constraints.contains_key(source) {
+            self.constraints
+                .insert(source, [const { ConstraintSet::new() }; 2]);
+        }
+
+        if !self.constraints.contains_key(target) {
+            self.constraints
+                .insert(target, [const { ConstraintSet::new() }; 2]);
+        }
+
+        if direction.is_ge() {
+            self.constraints[source][axis].keep_greater.push(constraint);
+            self.constraints[target][axis].keep_less.push(inverse);
+        }
+
+        if direction.is_le() {
+            self.constraints[source][axis].keep_less.push(constraint);
+            self.constraints[target][axis].keep_greater.push(inverse);
+        }
+    }
+
+    pub fn remove_constraint(
+        &mut self,
+        source: EntityKey,
+        target: EntityKey,
+        direction: Ordering,
+        axis: usize,
+    ) -> Option<usize> {
+        let mut num_removed = 0;
+
+        let mut check = |constraint: &Constraint, target: EntityKey| {
+            let keep = constraint.target != target;
+
+            if !keep {
+                num_removed += 1;
+            }
+
+            keep
+        };
+
+        let Some([source_constraints, target_constraints]) =
+            self.constraints.get_disjoint_mut([source, target])
+        else {
+            return None;
+        };
+
+        if direction.is_ge() {
+            source_constraints[axis]
+                .keep_greater
+                .retain(|constraint| check(constraint, target));
+            target_constraints[axis]
+                .keep_less
+                .retain(|constraint| check(constraint, source));
+        }
+
+        if direction.is_le() {
+            source_constraints[axis]
+                .keep_less
+                .retain(|constraint| check(constraint, target));
+            target_constraints[axis]
+                .keep_greater
+                .retain(|constraint| check(constraint, source));
+        }
+
+        Some(num_removed / 2)
     }
 }
 
@@ -116,6 +294,8 @@ pub struct Entity {
 
     pub force: Vector2<Real>,
     pub impulse: Vector2<Real>,
+
+    pub mass: Real,
 }
 
 new_key_type! {
@@ -420,7 +600,7 @@ impl Empty for TileCollider {
 }
 
 impl Entity {
-    pub fn new(kind: EntityKind, position: Point2<Real>) -> Self {
+    pub fn new(kind: EntityKind, position: Point2<Real>, mass: Real) -> Self {
         Self {
             tiles: MultiTileGrid::default(),
 
@@ -431,7 +611,18 @@ impl Entity {
 
             force: vector![0.0, 0.0],
             impulse: vector![0.0, 0.0],
+
+            mass,
         }
+    }
+
+    pub fn step_before(&mut self) {
+        self.velocity += self.impulse / self.mass;
+        self.impulse = vector![0.0, 0.0];
+    }
+
+    pub fn step_after(&mut self) {
+        self.velocity += self.acceleration() * UPDATE_DT;
     }
 
     pub fn world_bounding_box(&self) -> BoundingBox {
@@ -462,8 +653,14 @@ impl Entity {
         point + self.position.coords
     }
 
+    pub fn acceleration(&self) -> Vector2<Real> {
+        self.force / self.mass + GRAVITY
+    }
+
     pub fn predicted_displacement(&self) -> Vector2<Real> {
-        self.velocity * UPDATE_DT
+        let acceleration = self.acceleration();
+
+        self.velocity * UPDATE_DT + 0.5 * acceleration * UPDATE_DT.powi(2)
     }
 
     pub fn predicted_swept_volume(&self, axis: usize) -> BoundingBox {
@@ -528,7 +725,8 @@ impl Entity {
 
 #[derive(Clone, Debug)]
 pub struct ConstraintSet {
-    pub constraints: Vec<Constraint>,
+    pub keep_greater: Vec<Constraint>,
+    pub keep_less: Vec<Constraint>,
 }
 
 impl Default for ConstraintSet {
@@ -538,9 +736,10 @@ impl Default for ConstraintSet {
 }
 
 impl ConstraintSet {
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
-            constraints: Vec::new(),
+            keep_greater: Vec::new(),
+            keep_less: Vec::new(),
         }
     }
 }
@@ -549,30 +748,13 @@ impl ConstraintSet {
 pub struct Constraint {
     pub target: EntityKey,
     pub offset: f64,
-    pub direction: ConstraintDirection,
 }
 
 impl Constraint {
-    pub fn inverse(&self, key_to_self: EntityKey) -> Self {
+    pub fn inverse(&self, key_to_source: EntityKey) -> Self {
         Self {
-            target: key_to_self,
+            target: key_to_source,
             offset: -self.offset,
-            direction: self.direction.inverse(),
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ConstraintDirection {
-    Positive,
-    Negative,
-}
-
-impl ConstraintDirection {
-    pub fn inverse(self) -> Self {
-        match self {
-            ConstraintDirection::Positive => ConstraintDirection::Negative,
-            ConstraintDirection::Negative => ConstraintDirection::Positive,
         }
     }
 }

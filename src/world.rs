@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point};
 
@@ -60,7 +62,7 @@ impl World {
             },
         ));
 
-        let mut entity = Entity::new(EntityKind::Dynamic, point![0.0, 0.0]);
+        let mut entity = Entity::new(EntityKind::Dynamic, point![0.0, 0.0], 1.0);
 
         for (position, kind, direction) in [
             (point![0, 0], hull, TileDirection::Default),
@@ -89,19 +91,25 @@ impl World {
 
         entity.tiles.shrink_to_fit();
 
-        physics.entities.insert(entity.clone());
+        entity.position = point![-20.0, 48.0];
+        let above = physics.entities.insert(entity.clone());
 
-        entity.position = point![-20.0, 24.0];
-        physics.entities.insert(entity.clone());
+        entity.position = point![0.0, 12.0];
+        let middle = physics.entities.insert(entity.clone());
 
         entity.kind = EntityKind::Static;
         entity.position = point![0.0, -24.0];
-        physics.entities.insert(entity);
+        let below = physics.entities.insert(entity);
+
+        physics.add_constraint(above, middle, 14.0, Ordering::Greater, 1);
+        physics.add_constraint(middle, below, 16.0, Ordering::Greater, 1);
 
         Self { physics }
     }
 
-    pub fn update(&mut self) {}
+    pub fn update(&mut self) {
+        self.physics.step();
+    }
 
     pub fn draw(&mut self) {
         for (_, entity) in &self.physics.entities {
