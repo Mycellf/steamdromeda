@@ -60,36 +60,40 @@ impl World {
             },
         ));
 
-        physics.entities.insert({
-            let mut entity = Entity::new(point![0.0, 0.0]);
+        let mut entity = Entity::new(point![0.0, 0.0]);
 
-            for (position, kind, direction) in [
-                (point![0, 0], hull, TileDirection::Default),
-                (point![1, 0], hull, TileDirection::Default),
-                (point![1, 1], hull, TileDirection::Default),
-                (point![3, 1], hull, TileDirection::Default),
-                (point![2, 0], big_hull, TileDirection::CounterClockwise),
-                (point![0, 1], straight_pipe, TileDirection::Default),
-                (point![-1, 1], straight_pipe, TileDirection::Default),
-                (point![-2, 1], curved_pipe, TileDirection::Clockwise),
-                (point![-2, 0], curved_pipe, TileDirection::Default),
-                (point![-1, 0], straight_pipe, TileDirection::Default),
-            ] {
-                entity
-                    .tiles
-                    .insert_tile(
-                        position,
-                        EntityTileData {
-                            temperature: 0,
-                            animation_frame: 0,
-                        },
-                        physics.tiles.get_tile_shape(kind, direction).unwrap(),
-                    )
-                    .unwrap();
-            }
-
+        for (position, kind, direction) in [
+            (point![0, 0], hull, TileDirection::Default),
+            (point![1, 0], hull, TileDirection::Default),
+            (point![1, 1], hull, TileDirection::Default),
+            (point![3, 1], hull, TileDirection::Default),
+            (point![2, 0], big_hull, TileDirection::CounterClockwise),
+            (point![0, 1], straight_pipe, TileDirection::Default),
+            (point![-1, 1], straight_pipe, TileDirection::Default),
+            (point![-2, 1], curved_pipe, TileDirection::Clockwise),
+            (point![-2, 0], curved_pipe, TileDirection::Default),
+            (point![-1, 0], straight_pipe, TileDirection::Default),
+        ] {
             entity
-        });
+                .tiles
+                .insert_tile(
+                    position,
+                    EntityTileData {
+                        temperature: 0,
+                        animation_frame: 0,
+                    },
+                    physics.tiles.get_tile_shape(kind, direction).unwrap(),
+                )
+                .unwrap();
+        }
+
+        entity.tiles.shrink_to_fit();
+
+        physics.entities.insert(entity.clone());
+
+        entity.position = point![0.0, -24.0];
+
+        physics.entities.insert(entity);
 
         Self { physics }
     }
