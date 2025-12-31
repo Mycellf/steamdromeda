@@ -1,12 +1,13 @@
+use macroquad::color::Color;
 use miscellaneous_grids::{
     TileIndexOffset,
-    multi_tile_grid::{MultiTileGrid, TileShape},
+    multi_tile_grid::{IndexedTile, MultiTileGrid, TileShape},
     tile_grid::{Empty, TileGrid},
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
 use slotmap::{SecondaryMap, SlotMap, new_key_type};
-use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
+use small_slot_map::{InvalidateEmptySlots, SlotBehavior, SmallSlotMap, new_small_key_type};
 
 use crate::UPDATE_DT;
 
@@ -57,7 +58,7 @@ pub struct EntityTileShape {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TileDirection {
-    Default,
+    Default = 0,
     CounterClockwise,
     Flipped,
     Clockwise,
@@ -66,20 +67,20 @@ pub enum TileDirection {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum TileShapeKind {
     Rect1x1 = 0,
-    Rect1x2,
-    Rect1x3,
-    Rect1x4,
     Rect2x1,
-    Rect2x2,
-    Rect2x3,
-    Rect2x4,
     Rect3x1,
-    Rect3x2,
-    Rect3x3,
-    Rect3x4,
     Rect4x1,
+    Rect1x2,
+    Rect2x2,
+    Rect3x2,
     Rect4x2,
+    Rect1x3,
+    Rect2x3,
+    Rect3x3,
     Rect4x3,
+    Rect1x4,
+    Rect2x4,
+    Rect3x4,
     Rect4x4,
 }
 
@@ -97,8 +98,8 @@ impl TileShapeKind {
         const HEIGHT_MASK: u8 = 0b1100;
 
         vector![
-            (self as u8 & WIDTH_MASK) as usize,
-            (self as u8 >> 2 & HEIGHT_MASK) as usize,
+            (self as u8 & WIDTH_MASK) as usize + 1,
+            ((self as u8 & HEIGHT_MASK) >> 2) as usize + 1,
         ]
     }
 
@@ -126,6 +127,7 @@ impl TileShapeKind {
     }
 }
 
+#[derive(Clone, Debug)]
 pub struct TileShapeOffsets {
     shape: TileShapeKind,
     index: u8,
@@ -135,7 +137,7 @@ impl Iterator for TileShapeOffsets {
     type Item = TileIndexOffset;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if (self.index as usize) < self.shape.area() {
+        if self.index as usize + 1 < self.shape.area() {
             let offset = if self.shape.is_rect() {
                 self.shape
                     .bounds()
@@ -182,7 +184,7 @@ impl TileShape for EntityTileShape {
 pub struct TileKind {
     pub shape: TileShapeKind,
     /// Ordered default, ccw, flipped, cw
-    pub bounding_boxes: [TileBounds; 4],
+    pub colliders: [TileCollider; 4],
 }
 
 new_small_key_type! {
@@ -190,11 +192,11 @@ new_small_key_type! {
 }
 
 #[derive(Clone, Debug)]
-pub struct TileBounds {
+pub struct TileCollider {
     pub bounding_boxes: Vec<BoundingBox>,
 }
 
-impl TileBounds {
+impl TileCollider {
     pub const fn new() -> Self {
         Self {
             bounding_boxes: Vec::new(),
@@ -202,13 +204,13 @@ impl TileBounds {
     }
 }
 
-impl Default for TileBounds {
+impl Default for TileCollider {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Empty for TileBounds {
+impl Empty for TileCollider {
     fn empty() -> &'static Self {
         const { &Self::new() }
     }
@@ -219,6 +221,18 @@ impl Empty for TileBounds {
 }
 
 impl Entity {
+    pub fn new(position: Point2<Real>) -> Self {
+        Self {
+            tiles: MultiTileGrid::default(),
+
+            position,
+            velocity: vector![0.0, 0.0],
+
+            force: vector![0.0, 0.0],
+            impulse: vector![0.0, 0.0],
+        }
+    }
+
     pub fn world_bounding_box(&self) -> BoundingBox {
         self.world_bounding_box_to_local(self.local_bounding_box())
     }
@@ -254,6 +268,55 @@ impl Entity {
     pub fn predicted_swept_volume(&self, axis: usize) -> BoundingBox {
         self.world_bounding_box()
             .expand_by(axis, self.predicted_displacement()[axis])
+    }
+
+    pub fn draw(&self, tiles: &SmallSlotMap<TileKindKey, TileKind, impl SlotBehavior>) {
+        for IndexedTile {
+            tile: _,
+            shape:
+                EntityTileShape {
+                    kind,
+                    shape,
+                    direction,
+                    ..
+                },
+            origin,
+        } in &self.tiles
+        {
+            let world_origin = self.position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
+
+            let Some(kind) = tiles.get(*kind) else {
+                // This tile's kind is invalid, so just draw a rectangle over each of its tiles
+                for offset in shape.offsets() {
+                    let corner = world_origin + offset.map(|x| x as Real);
+
+                    macroquad::shapes::draw_rectangle(
+                        corner.x as f32,
+                        corner.y as f32,
+                        TILE_SIZE_PIXELS as f32,
+                        TILE_SIZE_PIXELS as f32,
+                        Color::new(1.0, 0.0, 0.0, 0.75),
+                    );
+                }
+
+                continue;
+            };
+
+            let collider = &kind.colliders[*direction as usize];
+
+            for bounding_box in &collider.bounding_boxes {
+                let min_corner = bounding_box.min + world_origin.coords;
+                let size = bounding_box.size();
+                macroquad::shapes::draw_rectangle_lines(
+                    min_corner.x as f32,
+                    min_corner.y as f32,
+                    size.x as f32,
+                    size.y as f32,
+                    2.0,
+                    Color::new(1.0, 0.0, 1.0, 1.0),
+                );
+            }
+        }
     }
 }
 
@@ -339,6 +402,10 @@ impl BoundingBox {
             min: min_corner,
             max: min_corner + size,
         }
+    }
+
+    pub fn size(&self) -> Vector2<Real> {
+        self.max - self.min
     }
 
     pub fn map_corners(&self, mut function: impl FnMut(Point2<Real>) -> Point2<Real>) -> Self {
