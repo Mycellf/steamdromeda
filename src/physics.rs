@@ -7,7 +7,7 @@ use miscellaneous_grids::{
 };
 use nalgebra::{Point2, Vector2, point, vector};
 use slotmap::{SecondaryMap, SlotMap, new_key_type};
-use small_slot_map::{InvalidateEmptySlots, SlotBehavior, SmallSlotMap, new_small_key_type};
+use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
 use crate::UPDATE_DT;
 
@@ -21,7 +21,7 @@ pub struct Physics {
     chunks: TileGrid<Vec<EntityKey>>,
     constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
 
-    pub tiles: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
+    pub tiles: TileKindSet,
 }
 
 pub const TILE_SIZE_PIXELS: Real = 8.0;
@@ -144,6 +144,14 @@ impl TileShapeKind {
         }
     }
 
+    pub fn rotate_by(mut self, rotation: TileDirection) -> Self {
+        for _ in 0..rotation as u8 {
+            self = self.rotate_counter_clockwise();
+        }
+
+        self
+    }
+
     pub fn rotate_counter_clockwise(self) -> Self {
         if self.is_rect() {
             let size = self.size();
@@ -224,6 +232,31 @@ impl TileShape for EntityTileShape {
 }
 
 #[derive(Clone, Debug)]
+pub struct TileKindSet {
+    pub inner: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
+}
+
+impl Default for TileKindSet {
+    fn default() -> Self {
+        Self {
+            inner: SmallSlotMap::default(),
+        }
+    }
+}
+
+impl TileKindSet {
+    pub fn get_tile_shape(
+        &self,
+        key: TileKindKey,
+        direction: TileDirection,
+    ) -> Option<EntityTileShape> {
+        let kind = self.inner.get(key)?;
+
+        Some(kind.tile_shape(key, direction))
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct TileKind {
     pub shape: TileShapeKind,
     /// Ordered default, ccw, flipped, cw
@@ -247,6 +280,14 @@ impl TileKind {
 
                 old_collider
             }),
+        }
+    }
+
+    pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
+        EntityTileShape {
+            kind: key,
+            shape: self.shape.rotate_by(direction),
+            direction,
         }
     }
 }
@@ -340,7 +381,7 @@ impl Entity {
             .expand_by(axis, self.predicted_displacement()[axis])
     }
 
-    pub fn draw(&self, tiles: &SmallSlotMap<TileKindKey, TileKind, impl SlotBehavior>) {
+    pub fn draw(&self, tiles: &TileKindSet) {
         for IndexedTile {
             tile: _,
             shape:
@@ -355,7 +396,7 @@ impl Entity {
         {
             let world_origin = self.position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
 
-            let Some(kind) = tiles.get(*kind) else {
+            let Some(kind) = tiles.inner.get(*kind) else {
                 // This tile's kind is invalid, so just draw a rectangle over each of its tiles
                 for offset in shape.offsets() {
                     let corner = world_origin + offset.map(|x| x as Real);
@@ -432,7 +473,7 @@ impl Physics {
             entities: SlotMap::default(),
             chunks: TileGrid::default(),
             constraints: SecondaryMap::default(),
-            tiles: SmallSlotMap::default(),
+            tiles: TileKindSet::default(),
         }
     }
 

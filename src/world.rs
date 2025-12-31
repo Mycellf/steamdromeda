@@ -14,7 +14,7 @@ impl World {
     pub fn new() -> Self {
         let mut physics = Physics::new();
 
-        let hull = physics.tiles.insert(TileKind::new(
+        let hull = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect1x1,
             TileCollider {
                 bounding_boxes: vec![BoundingBox {
@@ -24,7 +24,7 @@ impl World {
             },
         ));
 
-        let big_hull = physics.tiles.insert(TileKind::new(
+        let big_hull = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect2x1,
             TileCollider {
                 bounding_boxes: vec![BoundingBox {
@@ -34,10 +34,47 @@ impl World {
             },
         ));
 
+        let straight_pipe = physics.tiles.inner.insert(TileKind::new(
+            TileShapeKind::Rect1x1,
+            TileCollider {
+                bounding_boxes: vec![BoundingBox {
+                    min: point![0.0, 2.0],
+                    max: point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS - 2.0],
+                }],
+            },
+        ));
+
+        let curved_pipe = physics.tiles.inner.insert(TileKind::new(
+            TileShapeKind::Rect1x1,
+            TileCollider {
+                bounding_boxes: vec![
+                    BoundingBox {
+                        min: point![2.0, 2.0],
+                        max: point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS - 2.0],
+                    },
+                    BoundingBox {
+                        min: point![2.0, TILE_SIZE_PIXELS - 2.0],
+                        max: point![TILE_SIZE_PIXELS - 2.0, TILE_SIZE_PIXELS],
+                    },
+                ],
+            },
+        ));
+
         physics.entities.insert({
             let mut entity = Entity::new(point![0.0, 0.0]);
 
-            for position in [point![0, 0], point![1, 0], point![1, 1]] {
+            for (position, kind, direction) in [
+                (point![0, 0], hull, TileDirection::Default),
+                (point![1, 0], hull, TileDirection::Default),
+                (point![1, 1], hull, TileDirection::Default),
+                (point![3, 1], hull, TileDirection::Default),
+                (point![2, 0], big_hull, TileDirection::CounterClockwise),
+                (point![0, 1], straight_pipe, TileDirection::Default),
+                (point![-1, 1], straight_pipe, TileDirection::Default),
+                (point![-2, 1], curved_pipe, TileDirection::Clockwise),
+                (point![-2, 0], curved_pipe, TileDirection::Default),
+                (point![-1, 0], straight_pipe, TileDirection::Default),
+            ] {
                 entity
                     .tiles
                     .insert_tile(
@@ -46,46 +83,10 @@ impl World {
                             temperature: 0,
                             animation_frame: 0,
                         },
-                        EntityTileShape {
-                            kind: hull,
-                            shape: TileShapeKind::Rect1x1,
-                            direction: TileDirection::Default,
-                        },
+                        physics.tiles.get_tile_shape(kind, direction).unwrap(),
                     )
                     .unwrap();
             }
-
-            entity
-                .tiles
-                .insert_tile(
-                    point![2, 0],
-                    EntityTileData {
-                        temperature: 0,
-                        animation_frame: 0,
-                    },
-                    EntityTileShape {
-                        kind: big_hull,
-                        shape: TileShapeKind::Rect1x2,
-                        direction: TileDirection::CounterClockwise,
-                    },
-                )
-                .unwrap();
-
-            entity
-                .tiles
-                .insert_tile(
-                    point![3, 1],
-                    EntityTileData {
-                        temperature: 0,
-                        animation_frame: 0,
-                    },
-                    EntityTileShape {
-                        kind: hull,
-                        shape: TileShapeKind::Rect1x1,
-                        direction: TileDirection::Default,
-                    },
-                )
-                .unwrap();
 
             entity
         });
