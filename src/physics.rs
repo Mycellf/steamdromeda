@@ -418,16 +418,17 @@ impl Entity {
 
             let collider = &kind.colliders[*direction as usize];
 
-            for bounding_box in &collider.bounding_boxes {
+            for (i, bounding_box) in collider.bounding_boxes.iter().enumerate() {
                 let min_corner = bounding_box.min + world_origin.coords;
                 let size = bounding_box.size();
+                let t = (i % 4) as f32 / 4.0;
                 macroquad::shapes::draw_rectangle_lines(
                     min_corner.x as f32,
                     min_corner.y as f32,
                     size.x as f32,
                     size.y as f32,
                     2.0,
-                    Color::new(1.0, 0.0, 1.0, 1.0),
+                    Color::new(1.0, t, 1.0, 1.0),
                 );
             }
         }
