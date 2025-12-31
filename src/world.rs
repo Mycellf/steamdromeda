@@ -2,8 +2,8 @@ use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point};
 
 use crate::physics::{
-    BoundingBox, Entity, EntityTileData, EntityTileShape, Physics, TILE_SIZE_PIXELS, TileCollider,
-    TileDirection, TileKind, TileShapeKind,
+    BoundingBox, Entity, EntityTileData, Physics, TILE_SIZE_PIXELS, TileCollider, TileDirection,
+    TileKind, TileShapeKind,
 };
 
 pub struct World {
