@@ -28,6 +28,47 @@ pub struct Physics {
     pub tiles: TileKindSet,
 }
 
+impl Physics {
+    pub fn new() -> Self {
+        Self {
+            entities: SlotMap::default(),
+            chunks: TileGrid::default(),
+            constraints: SecondaryMap::default(),
+            tiles: TileKindSet::default(),
+        }
+    }
+
+    pub fn update_chunk_occupants(&mut self, axis: Option<usize>) {
+        for (_, chunk) in &mut self.chunks {
+            chunk.clear();
+        }
+
+        let bounds = |entity: &Entity| {
+            if let Some(axis) = axis {
+                entity.predicted_swept_volume(axis)
+            } else {
+                entity.world_bounding_box()
+            }
+        };
+
+        for (key, entity) in &self.entities {
+            for index in bounds(entity)
+                .into_tiles_inclusive(CHUNK_SIZE_PIXELS)
+                .indices()
+            {
+                let chunk = &mut self.chunks[index];
+
+                let occupants = match entity.kind {
+                    EntityKind::Static => &mut chunk.static_occupants,
+                    EntityKind::Dynamic => &mut chunk.dynamic_occupants,
+                };
+
+                occupants.push(key);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Chunk {
     pub static_occupants: Vec<EntityKey>,
@@ -532,47 +573,6 @@ impl ConstraintDirection {
         match self {
             ConstraintDirection::Positive => ConstraintDirection::Negative,
             ConstraintDirection::Negative => ConstraintDirection::Positive,
-        }
-    }
-}
-
-impl Physics {
-    pub fn new() -> Self {
-        Self {
-            entities: SlotMap::default(),
-            chunks: TileGrid::default(),
-            constraints: SecondaryMap::default(),
-            tiles: TileKindSet::default(),
-        }
-    }
-
-    pub fn update_chunk_occupants(&mut self, axis: Option<usize>) {
-        for (_, chunk) in &mut self.chunks {
-            chunk.clear();
-        }
-
-        let bounds = |entity: &Entity| {
-            if let Some(axis) = axis {
-                entity.predicted_swept_volume(axis)
-            } else {
-                entity.world_bounding_box()
-            }
-        };
-
-        for (key, entity) in &self.entities {
-            for index in bounds(entity)
-                .into_tiles_inclusive(CHUNK_SIZE_PIXELS)
-                .indices()
-            {
-                let chunk = &mut self.chunks[index];
-
-                let occupants = match entity.kind {
-                    EntityKind::Static => &mut chunk.static_occupants,
-                    EntityKind::Dynamic => &mut chunk.dynamic_occupants,
-                };
-
-                occupants.push(key);
-            }
         }
     }
 }
