@@ -580,11 +580,11 @@ impl BoundingBox {
         self.max.x
     }
 
-    pub fn top(&self) -> Real {
+    pub fn bottom(&self) -> Real {
         self.min.y
     }
 
-    pub fn bottom(&self) -> Real {
+    pub fn top(&self) -> Real {
         self.max.y
     }
 
@@ -610,11 +610,11 @@ impl BoundingBox {
 
         let min_corner = point![
             min_fn(scaled.left()) as isize,
-            min_fn(scaled.top()) as isize
+            min_fn(scaled.bottom()) as isize
         ];
         let max_corner = point![
             max_fn(scaled.right()) as isize,
-            max_fn(scaled.bottom()) as isize
+            max_fn(scaled.top()) as isize
         ];
 
         TileRect {
