@@ -293,7 +293,6 @@ pub struct Entity {
     pub velocity: Vector2<Real>,
 
     pub force: Vector2<Real>,
-    pub impulse: Vector2<Real>,
 
     pub mass: Real,
 }
@@ -610,16 +609,12 @@ impl Entity {
             velocity: vector![0.0, 0.0],
 
             force: vector![0.0, 0.0],
-            impulse: vector![0.0, 0.0],
 
             mass,
         }
     }
 
-    pub fn step_before(&mut self) {
-        self.velocity += self.impulse / self.mass;
-        self.impulse = vector![0.0, 0.0];
-    }
+    pub fn step_before(&mut self) {}
 
     pub fn step_after(&mut self) {
         self.velocity += self.acceleration() * UPDATE_DT;
