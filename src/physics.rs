@@ -13,24 +13,62 @@ use crate::UPDATE_DT;
 
 pub type Real = f64;
 
-#[derive(Clone, Debug)]
-pub struct Physics {
-    pub entities: SlotMap<EntityKey, Entity>,
-
-    /// TODO: Keep this from using too much memory when objects get very far apart
-    chunks: TileGrid<Vec<EntityKey>>,
-    constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
-
-    pub tiles: TileKindSet,
-}
-
 pub const TILE_SIZE_PIXELS: Real = 8.0;
 pub const CHUNK_SIZE_TILES: Real = 16.0;
 pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
 #[derive(Clone, Debug)]
+pub struct Physics {
+    pub entities: SlotMap<EntityKey, Entity>,
+
+    /// TODO: Keep this from using too much memory when objects get very far apart
+    chunks: TileGrid<Chunk>,
+    constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+
+    pub tiles: TileKindSet,
+}
+
+#[derive(Clone, Debug)]
+pub struct Chunk {
+    pub static_occupants: Vec<EntityKey>,
+    pub dynamic_occupants: Vec<EntityKey>,
+}
+
+impl Default for Chunk {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Empty for Chunk {
+    fn empty() -> &'static Self {
+        const { &Self::new() }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.static_occupants.is_empty() && self.dynamic_occupants.is_empty()
+    }
+}
+
+impl Chunk {
+    pub const fn new() -> Self {
+        Self {
+            static_occupants: Vec::new(),
+            dynamic_occupants: Vec::new(),
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.static_occupants.clear();
+        self.dynamic_occupants.clear();
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Entity {
     pub tiles: MultiTileGrid<EntityTileData, EntityTileShape>,
+
+    pub kind: EntityKind,
 
     pub position: Point2<Real>,
     pub velocity: Vector2<Real>,
@@ -41,6 +79,12 @@ pub struct Entity {
 
 new_key_type! {
     pub struct EntityKey;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EntityKind {
+    Static,
+    Dynamic,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -335,9 +379,11 @@ impl Empty for TileCollider {
 }
 
 impl Entity {
-    pub fn new(position: Point2<Real>) -> Self {
+    pub fn new(kind: EntityKind, position: Point2<Real>) -> Self {
         Self {
             tiles: MultiTileGrid::default(),
+
+            kind,
 
             position,
             velocity: vector![0.0, 0.0],
@@ -422,13 +468,17 @@ impl Entity {
                 let min_corner = bounding_box.min + world_origin.coords;
                 let size = bounding_box.size();
                 let t = (i % 4) as f32 / 4.0;
+                let color = match self.kind {
+                    EntityKind::Dynamic => Color::new(1.0, t, 1.0, 1.0),
+                    EntityKind::Static => Color::new(0.0, 1.0 - t, 1.0, 1.0),
+                };
                 macroquad::shapes::draw_rectangle_lines(
                     min_corner.x as f32,
                     min_corner.y as f32,
                     size.x as f32,
                     size.y as f32,
                     2.0,
-                    Color::new(1.0, t, 1.0, 1.0),
+                    color,
                 );
             }
         }
@@ -437,8 +487,7 @@ impl Entity {
 
 #[derive(Clone, Debug)]
 pub struct ConstraintSet {
-    pub positive: Vec<Constraint>,
-    pub negative: Vec<Constraint>,
+    pub constraints: Vec<Constraint>,
 }
 
 impl Default for ConstraintSet {
@@ -450,8 +499,7 @@ impl Default for ConstraintSet {
 impl ConstraintSet {
     pub fn new() -> Self {
         Self {
-            positive: Vec::new(),
-            negative: Vec::new(),
+            constraints: Vec::new(),
         }
     }
 }
@@ -460,6 +508,7 @@ impl ConstraintSet {
 pub struct Constraint {
     pub target: EntityKey,
     pub offset: f64,
+    pub direction: ConstraintDirection,
 }
 
 impl Constraint {
@@ -467,6 +516,22 @@ impl Constraint {
         Self {
             target: key_to_self,
             offset: -self.offset,
+            direction: self.direction.inverse(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ConstraintDirection {
+    Positive,
+    Negative,
+}
+
+impl ConstraintDirection {
+    pub fn inverse(self) -> Self {
+        match self {
+            ConstraintDirection::Positive => ConstraintDirection::Negative,
+            ConstraintDirection::Negative => ConstraintDirection::Positive,
         }
     }
 }
@@ -481,7 +546,7 @@ impl Physics {
         }
     }
 
-    pub fn update_chunks(&mut self, axis: Option<usize>) {
+    pub fn update_chunk_occupants(&mut self, axis: Option<usize>) {
         for (_, chunk) in &mut self.chunks {
             chunk.clear();
         }
@@ -499,7 +564,14 @@ impl Physics {
                 .into_tiles_inclusive(CHUNK_SIZE_PIXELS)
                 .indices()
             {
-                self.chunks[index].push(key);
+                let chunk = &mut self.chunks[index];
+
+                let occupants = match entity.kind {
+                    EntityKind::Static => &mut chunk.static_occupants,
+                    EntityKind::Dynamic => &mut chunk.dynamic_occupants,
+                };
+
+                occupants.push(key);
             }
         }
     }

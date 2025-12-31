@@ -2,8 +2,8 @@ use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point};
 
 use crate::physics::{
-    BoundingBox, Entity, EntityTileData, Physics, TILE_SIZE_PIXELS, TileCollider, TileDirection,
-    TileKind, TileShapeKind,
+    BoundingBox, Entity, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS, TileCollider,
+    TileDirection, TileKind, TileShapeKind,
 };
 
 pub struct World {
@@ -60,7 +60,7 @@ impl World {
             },
         ));
 
-        let mut entity = Entity::new(point![0.0, 0.0]);
+        let mut entity = Entity::new(EntityKind::Dynamic, point![0.0, 0.0]);
 
         for (position, kind, direction) in [
             (point![0, 0], hull, TileDirection::Default),
@@ -91,8 +91,11 @@ impl World {
 
         physics.entities.insert(entity.clone());
 
-        entity.position = point![0.0, -24.0];
+        entity.position = point![-20.0, 24.0];
+        physics.entities.insert(entity.clone());
 
+        entity.kind = EntityKind::Static;
+        entity.position = point![0.0, -24.0];
         physics.entities.insert(entity);
 
         Self { physics }
