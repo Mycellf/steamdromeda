@@ -64,6 +64,9 @@ pub enum TileDirection {
     Clockwise,
 }
 
+// The constructor for rectangles uses std::mem::transmute,
+// so dead code analysis will miss most of them.
+#[allow(unused)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum TileShapeKind {
     Rect1x1 = 0,
