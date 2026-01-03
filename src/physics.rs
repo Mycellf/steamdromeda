@@ -23,7 +23,7 @@ pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
 pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
 
-pub const SOLVER_ITERATIONS: usize = 10;
+pub const SOLVER_ITERATIONS: usize = 1;
 
 #[derive(Clone, Debug)]
 pub struct Physics {
@@ -32,6 +32,8 @@ pub struct Physics {
     /// TODO: Keep this from using too much memory when objects get very far apart
     chunks: TileGrid<Chunk>,
     constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+    groups: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+    groups_valid: bool,
 
     pub tiles: TileKindSet,
 }
@@ -43,6 +45,8 @@ impl Physics {
 
             chunks: TileGrid::default(),
             constraints: SecondaryMap::default(),
+            groups: SecondaryMap::default(),
+            groups_valid: true,
 
             tiles: TileKindSet::default(),
         }
@@ -54,6 +58,8 @@ impl Physics {
                 entity.step_before();
             }
         }
+
+        self.update_groups();
 
         self.step_axis(0);
         self.step_axis(1);
@@ -67,11 +73,76 @@ impl Physics {
         self.update_chunk_occupants(None);
     }
 
+    pub fn update_groups(&mut self) {
+        if self.groups_valid {
+            return;
+        }
+
+        self.groups.clear();
+
+        let mut scratch_space =
+            SecondaryMap::<EntityKey, f64>::with_capacity(self.entities.capacity());
+
+        for (key, constraint_sets) in &self.constraints {
+            self.groups.insert(key, Default::default());
+
+            for (axis, constraint_set) in constraint_sets.iter().enumerate() {
+                let group = &mut self.groups[key][axis];
+
+                // Check keep_greater constraints
+                let mut to_visit = constraint_set.keep_greater.clone();
+
+                while let Some(next) = to_visit.pop() {
+                    if scratch_space.contains_key(next.target) {
+                        let previous = &mut scratch_space[next.target];
+                        *previous = previous.max(next.offset);
+                    } else {
+                        scratch_space.insert(next.target, next.offset);
+
+                        for &(mut constraint) in &self.constraints[next.target][axis].keep_greater {
+                            constraint.offset += next.offset;
+                            to_visit.push(constraint);
+                        }
+                    }
+                }
+
+                group.keep_greater = scratch_space
+                    .drain()
+                    .map(|(target, offset)| Constraint { target, offset })
+                    .collect();
+
+                // Check keep_less constraints
+                let mut to_visit = constraint_set.keep_less.clone();
+
+                while let Some(next) = to_visit.pop() {
+                    if scratch_space.contains_key(next.target) {
+                        let previous = &mut scratch_space[next.target];
+                        *previous = previous.min(next.offset);
+                    } else {
+                        scratch_space.insert(next.target, next.offset);
+
+                        for &(mut constraint) in &self.constraints[next.target][axis].keep_less {
+                            constraint.offset += next.offset;
+                            to_visit.push(constraint);
+                        }
+                    }
+                }
+
+                group.keep_less = scratch_space
+                    .drain()
+                    .map(|(target, offset)| Constraint { target, offset })
+                    .collect();
+            }
+        }
+
+        self.groups_valid = true;
+    }
+
     pub fn step_axis(&mut self, axis: usize) {
         self.update_chunk_occupants(Some(axis));
 
         for _ in 0..SOLVER_ITERATIONS {
-            for (positive_side_key, constraint_sets) in &self.constraints {
+            for (positive_side_key, constraint_sets) in &self.groups {
                 let constraint_set = &constraint_sets[axis];
 
                 for &constraint in &constraint_set.keep_greater {
@@ -217,6 +288,8 @@ impl Physics {
             self.constraints[source][axis].keep_less.push(constraint);
             self.constraints[target][axis].keep_greater.push(inverse);
         }
+
+        self.groups_valid = false;
     }
 
     pub fn remove_constraint(
@@ -260,6 +333,10 @@ impl Physics {
             target_constraints[axis]
                 .keep_greater
                 .retain(|constraint| check(constraint, source));
+        }
+
+        if num_removed > 0 {
+            self.groups_valid = false;
         }
 
         Some(num_removed / 2)

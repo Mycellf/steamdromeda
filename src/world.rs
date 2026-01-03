@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 
 use macroquad::input::{KeyCode, MouseButton};
-use nalgebra::{Point2, Vector2, point, vector};
+use nalgebra::{Point2, Vector2, point};
 
 use crate::physics::{
     BoundingBox, Entity, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS, TileCollider,
@@ -94,13 +94,14 @@ impl World {
         let mut entity_keys = Vec::new();
 
         for i in 0..5 {
-            entity.position = point![0.0, 64.0 - i as f64 * 24.0];
+            entity.position = point![0.0, 64.0 - i as f64 * 16.0];
             let key = physics.entities.insert(entity.clone());
             entity_keys.push(key);
         }
 
-        entity.kind = EntityKind::Static;
-        entity.position = point![0.0, -64.0];
+        // entity.kind = EntityKind::Static;
+        entity.position = point![0.0, -128.0];
+        entity.velocity.y = 128.0 * 3.0;
         let key = physics.entities.insert(entity);
         entity_keys.push(key);
 
