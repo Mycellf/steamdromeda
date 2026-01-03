@@ -91,18 +91,26 @@ impl World {
 
         entity.tiles.shrink_to_fit();
 
-        entity.position = point![-20.0, 48.0];
-        let above = physics.entities.insert(entity.clone());
+        let mut entity_keys = Vec::new();
 
-        entity.position = point![0.0, 12.0];
-        let middle = physics.entities.insert(entity.clone());
+        for i in 0..5 {
+            entity.position = point![0.0, 64.0 - i as f64 * 24.0];
+            let key = physics.entities.insert(entity.clone());
+            entity_keys.push(key);
+        }
 
         entity.kind = EntityKind::Static;
-        entity.position = point![0.0, -24.0];
-        let below = physics.entities.insert(entity);
+        entity.position = point![0.0, -64.0];
+        let key = physics.entities.insert(entity);
+        entity_keys.push(key);
 
-        physics.add_constraint(above, middle, 14.0, Ordering::Greater, 1);
-        physics.add_constraint(middle, below, 16.0, Ordering::Greater, 1);
+        for window in entity_keys.windows(2) {
+            let &[above, below] = window else {
+                unreachable!()
+            };
+
+            physics.add_constraint(above, below, 16.0, Ordering::Greater, 1);
+        }
 
         Self { physics }
     }
