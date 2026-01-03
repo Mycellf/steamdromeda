@@ -33,7 +33,6 @@ pub struct Physics {
     chunks: TileGrid<Chunk>,
     constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
     groups: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
-    groups_valid: bool,
 
     pub tiles: TileKindSet,
 }
@@ -46,7 +45,6 @@ impl Physics {
             chunks: TileGrid::default(),
             constraints: SecondaryMap::default(),
             groups: SecondaryMap::default(),
-            groups_valid: true,
 
             tiles: TileKindSet::default(),
         }
@@ -59,7 +57,7 @@ impl Physics {
             }
         }
 
-        self.update_groups();
+        self.groups.retain(|key, _| self.entities.contains_key(key));
 
         self.step_axis(0);
         self.step_axis(1);
@@ -73,73 +71,72 @@ impl Physics {
         self.update_chunk_occupants(None);
     }
 
-    pub fn update_groups(&mut self) {
-        if self.groups_valid {
-            return;
-        }
-
-        self.groups.clear();
-
+    pub fn update_groups(&mut self, axis: usize) {
         let mut scratch_space =
             SecondaryMap::<EntityKey, f64>::with_capacity(self.entities.capacity());
 
         for (key, constraint_sets) in &self.constraints {
-            self.groups.insert(key, Default::default());
-
-            for (axis, constraint_set) in constraint_sets.iter().enumerate() {
-                let group = &mut self.groups[key][axis];
-
-                // Check keep_greater constraints
-                let mut to_visit = constraint_set.keep_greater.clone();
-
-                while let Some(next) = to_visit.pop() {
-                    if scratch_space.contains_key(next.target) {
-                        let previous = &mut scratch_space[next.target];
-                        *previous = previous.max(next.offset);
-                    } else {
-                        scratch_space.insert(next.target, next.offset);
-
-                        for &(mut constraint) in &self.constraints[next.target][axis].keep_greater {
-                            constraint.offset += next.offset;
-                            to_visit.push(constraint);
-                        }
-                    }
-                }
-
-                group.keep_greater = scratch_space
-                    .drain()
-                    .map(|(target, offset)| Constraint { target, offset })
-                    .collect();
-
-                // Check keep_less constraints
-                let mut to_visit = constraint_set.keep_less.clone();
-
-                while let Some(next) = to_visit.pop() {
-                    if scratch_space.contains_key(next.target) {
-                        let previous = &mut scratch_space[next.target];
-                        *previous = previous.min(next.offset);
-                    } else {
-                        scratch_space.insert(next.target, next.offset);
-
-                        for &(mut constraint) in &self.constraints[next.target][axis].keep_less {
-                            constraint.offset += next.offset;
-                            to_visit.push(constraint);
-                        }
-                    }
-                }
-
-                group.keep_less = scratch_space
-                    .drain()
-                    .map(|(target, offset)| Constraint { target, offset })
-                    .collect();
+            if !self.groups.contains_key(key) {
+                self.groups.insert(key, Default::default());
             }
-        }
 
-        self.groups_valid = true;
+            let constraint_set = &constraint_sets[axis];
+            let group = &mut self.groups[key][axis];
+
+            // Check keep_greater constraints
+            let mut to_visit = constraint_set.keep_greater.clone();
+
+            while let Some(next) = to_visit.pop() {
+                if scratch_space.contains_key(next.target) {
+                    let previous = &mut scratch_space[next.target];
+                    *previous = previous.max(next.offset);
+                } else {
+                    scratch_space.insert(next.target, next.offset);
+
+                    for &(mut constraint) in &self.constraints[next.target][axis].keep_greater {
+                        constraint.offset += next.offset;
+                        to_visit.push(constraint);
+                    }
+                }
+            }
+
+            group.keep_greater.clear();
+            group.keep_greater.extend(
+                scratch_space
+                    .drain()
+                    .map(|(target, offset)| Constraint { target, offset }),
+            );
+
+            // Check keep_less constraints
+            let mut to_visit = constraint_set.keep_less.clone();
+
+            while let Some(next) = to_visit.pop() {
+                if scratch_space.contains_key(next.target) {
+                    let previous = &mut scratch_space[next.target];
+                    *previous = previous.min(next.offset);
+                } else {
+                    scratch_space.insert(next.target, next.offset);
+
+                    for &(mut constraint) in &self.constraints[next.target][axis].keep_less {
+                        constraint.offset += next.offset;
+                        to_visit.push(constraint);
+                    }
+                }
+            }
+
+            group.keep_less.clear();
+            group.keep_less.extend(
+                scratch_space
+                    .drain()
+                    .map(|(target, offset)| Constraint { target, offset }),
+            );
+        }
     }
 
     pub fn step_axis(&mut self, axis: usize) {
         self.update_chunk_occupants(Some(axis));
+
+        self.update_groups(axis);
 
         for _ in 0..SOLVER_ITERATIONS {
             for (positive_side_key, constraint_sets) in &self.groups {
@@ -288,8 +285,6 @@ impl Physics {
             self.constraints[source][axis].keep_less.push(constraint);
             self.constraints[target][axis].keep_greater.push(inverse);
         }
-
-        self.groups_valid = false;
     }
 
     pub fn remove_constraint(
@@ -333,10 +328,6 @@ impl Physics {
             target_constraints[axis]
                 .keep_greater
                 .retain(|constraint| check(constraint, source));
-        }
-
-        if num_removed > 0 {
-            self.groups_valid = false;
         }
 
         Some(num_removed / 2)
@@ -779,8 +770,12 @@ impl Entity {
     }
 
     pub fn predicted_swept_volume(&self, axis: usize) -> BoundingBox {
+        const PADDING: Real = TILE_SIZE_PIXELS * 24.0;
+
         self.world_bounding_box()
             .expand_by(axis, self.predicted_displacement()[axis])
+            .expand_by(axis, PADDING)
+            .expand_by(axis, -PADDING)
     }
 
     pub fn draw(&self, tiles: &TileKindSet) {
