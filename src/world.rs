@@ -101,7 +101,6 @@ impl World {
 
         entity.kind = EntityKind::Static;
         entity.position = point![0.0, -64.0];
-        entity.velocity = vector![0.0, 384.0];
         let key = physics.entities.insert(entity);
         entity_keys.push(key);
 
@@ -117,6 +116,11 @@ impl World {
     }
 
     pub fn update(&mut self) {
+        println!("------");
+        for (_, entity) in &self.physics.entities {
+            println!("{:?}", entity.position);
+        }
+
         self.physics.step();
     }
 
