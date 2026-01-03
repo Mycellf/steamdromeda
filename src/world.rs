@@ -118,7 +118,7 @@ impl World {
     pub fn update(&mut self) {
         println!("------");
         for (_, entity) in &self.physics.entities {
-            println!("{:?}", entity.position);
+            println!("{:?}, {:?}", entity.position, entity.velocity);
         }
 
         self.physics.step();
