@@ -93,6 +93,12 @@ impl World {
 
         let mut entity_keys = Vec::new();
 
+        entity.kind = EntityKind::Static;
+        entity.position = point![0.0, 96.0];
+        let key = physics.entities.insert(entity.clone());
+        entity_keys.push(key);
+
+        entity.kind = EntityKind::Dynamic;
         for i in 0..5 {
             entity.position = point![0.0, 64.0 - i as f64 * 16.0];
             let key = physics.entities.insert(entity.clone());
