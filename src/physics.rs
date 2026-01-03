@@ -702,7 +702,7 @@ impl Entity {
                 let size = bounding_box.size();
                 let t = (i % 4) as f32 / 4.0;
                 let color = match self.kind {
-                    EntityKind::Dynamic => Color::new(1.0, t, 1.0, 1.0),
+                    EntityKind::Dynamic => Color::new(1.0 - t, 0.0, 1.0, 1.0),
                     EntityKind::Static => Color::new(0.0, 1.0 - t, 1.0, 1.0),
                 };
                 macroquad::shapes::draw_rectangle_lines(
