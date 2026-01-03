@@ -70,10 +70,10 @@ impl Physics {
     pub fn step_axis(&mut self, axis: usize) {
         self.update_chunk_occupants(Some(axis));
 
-        for (positive_side_key, constraint_sets) in &self.constraints {
-            let constraint_set = &constraint_sets[axis];
+        for _ in 0..SOLVER_ITERATIONS {
+            for (positive_side_key, constraint_sets) in &self.constraints {
+                let constraint_set = &constraint_sets[axis];
 
-            for _ in 0..SOLVER_ITERATIONS {
                 for &constraint in &constraint_set.keep_greater {
                     Self::check_constraint_greater(
                         &mut self.entities,
@@ -133,8 +133,16 @@ impl Physics {
 
         let intersection_distance = minimum_offset - next_offset;
 
-        let negative_side_mass = negative_side.proportional_mass();
-        let positive_side_mass = positive_side.proportional_mass();
+        let mut negative_side_mass = negative_side.effective_mass();
+        let mut positive_side_mass = positive_side.effective_mass();
+
+        if negative_side.kind == EntityKind::Static {
+            negative_side_mass = 0.0;
+        }
+
+        if positive_side.kind == EntityKind::Static {
+            positive_side_mass = 0.0;
+        }
 
         let total_mass = negative_side_mass + positive_side_mass;
 
@@ -660,13 +668,6 @@ impl Entity {
     pub fn effective_mass(&self) -> Real {
         match self.kind {
             EntityKind::Static => Real::INFINITY,
-            EntityKind::Dynamic => self.mass,
-        }
-    }
-
-    pub fn proportional_mass(&self) -> Real {
-        match self.kind {
-            EntityKind::Static => 0.0,
             EntityKind::Dynamic => self.mass,
         }
     }
