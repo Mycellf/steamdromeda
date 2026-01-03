@@ -393,6 +393,155 @@ pub enum EntityKind {
     Dynamic,
 }
 
+impl Entity {
+    pub fn new(kind: EntityKind, position: Point2<Real>, mass: Real) -> Self {
+        Self {
+            tiles: MultiTileGrid::default(),
+
+            kind,
+
+            position,
+            velocity: vector![0.0, 0.0],
+
+            force: vector![0.0, 0.0],
+            mass,
+        }
+    }
+
+    pub fn step_before(&mut self) {}
+
+    pub fn step_after(&mut self) {
+        self.velocity += self.acceleration() * UPDATE_DT;
+    }
+
+    pub fn world_bounding_box(&self) -> BoundingBox {
+        self.world_bounding_box_to_local(self.local_bounding_box())
+    }
+
+    pub fn local_bounding_box(&self) -> BoundingBox {
+        let tile_bounds = self.tiles.bounds();
+        BoundingBox::new(
+            tile_bounds.min_corner().map(|x| x as Real) * TILE_SIZE_PIXELS,
+            tile_bounds.size.map(|x| x as Real) * TILE_SIZE_PIXELS,
+        )
+    }
+
+    pub fn world_bounding_box_to_local(&self, bounding_box: BoundingBox) -> BoundingBox {
+        bounding_box.map_corners_unchecked(|corner| self.world_point_to_local(corner))
+    }
+
+    pub fn local_bounding_box_to_world(&self, bounding_box: BoundingBox) -> BoundingBox {
+        bounding_box.map_corners_unchecked(|corner| self.local_point_to_world(corner))
+    }
+
+    pub fn world_point_to_local(&self, point: Point2<Real>) -> Point2<Real> {
+        point - self.position.coords
+    }
+
+    pub fn local_point_to_world(&self, point: Point2<Real>) -> Point2<Real> {
+        point + self.position.coords
+    }
+
+    pub fn effective_mass(&self) -> Real {
+        match self.kind {
+            EntityKind::Static => Real::INFINITY,
+            EntityKind::Dynamic => self.mass,
+        }
+    }
+
+    pub fn momentum(&self) -> Vector2<Real> {
+        match self.kind {
+            EntityKind::Static => vector![0.0, 0.0],
+            EntityKind::Dynamic => self.velocity * self.mass,
+        }
+    }
+
+    pub fn acceleration(&self) -> Vector2<Real> {
+        match self.kind {
+            EntityKind::Static => vector![0.0, 0.0],
+            EntityKind::Dynamic => self.force / self.mass + GRAVITY,
+        }
+    }
+
+    pub fn predicted_displacement(&self) -> Vector2<Real> {
+        match self.kind {
+            EntityKind::Static => vector![0.0, 0.0],
+            EntityKind::Dynamic => {
+                let acceleration = self.acceleration();
+
+                self.velocity * UPDATE_DT + 0.5 * acceleration * UPDATE_DT.powi(2)
+            }
+        }
+    }
+
+    pub fn nudge_displacement(&mut self, axis: usize, amount: Real) {
+        self.velocity[axis] += amount * const { 1.0 / UPDATE_DT };
+    }
+
+    pub fn predicted_swept_volume(&self, axis: usize) -> BoundingBox {
+        const PADDING: Real = TILE_SIZE_PIXELS * 24.0;
+
+        self.world_bounding_box()
+            .expand_by(axis, self.predicted_displacement()[axis])
+            .expand_by(axis, PADDING)
+            .expand_by(axis, -PADDING)
+    }
+
+    pub fn draw(&self, tiles: &TileKindSet) {
+        for IndexedTile {
+            tile: _,
+            shape:
+                EntityTileShape {
+                    kind,
+                    shape,
+                    direction,
+                    ..
+                },
+            origin,
+        } in &self.tiles
+        {
+            let world_origin = self.position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
+
+            let Some(kind) = tiles.inner.get(*kind) else {
+                // This tile's kind is invalid, so just draw a rectangle over each of its tiles
+                for offset in shape.offsets() {
+                    let corner = world_origin + offset.map(|x| x as Real);
+
+                    macroquad::shapes::draw_rectangle(
+                        corner.x as f32,
+                        corner.y as f32,
+                        TILE_SIZE_PIXELS as f32,
+                        TILE_SIZE_PIXELS as f32,
+                        Color::new(1.0, 0.0, 0.0, 0.75),
+                    );
+                }
+
+                continue;
+            };
+
+            let collider = &kind.colliders[*direction as usize];
+
+            for (i, bounding_box) in collider.bounding_boxes.iter().enumerate() {
+                let min_corner = bounding_box.min + world_origin.coords;
+                let size = bounding_box.size();
+                let t = (i % 4) as f32 / 4.0;
+                let color = match self.kind {
+                    EntityKind::Dynamic => Color::new(1.0 - t, 0.0, 1.0, 1.0),
+                    EntityKind::Static => Color::new(0.0, 1.0 - t, 1.0, 1.0),
+                };
+                macroquad::shapes::draw_rectangle_lines(
+                    min_corner.x as f32,
+                    min_corner.y as f32,
+                    size.x as f32,
+                    size.y as f32,
+                    2.0,
+                    color,
+                );
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct EntityTileData {
     pub temperature: i16,
@@ -681,155 +830,6 @@ impl Empty for TileCollider {
 
     fn is_empty(&self) -> bool {
         self.bounding_boxes.is_empty()
-    }
-}
-
-impl Entity {
-    pub fn new(kind: EntityKind, position: Point2<Real>, mass: Real) -> Self {
-        Self {
-            tiles: MultiTileGrid::default(),
-
-            kind,
-
-            position,
-            velocity: vector![0.0, 0.0],
-
-            force: vector![0.0, 0.0],
-            mass,
-        }
-    }
-
-    pub fn step_before(&mut self) {}
-
-    pub fn step_after(&mut self) {
-        self.velocity += self.acceleration() * UPDATE_DT;
-    }
-
-    pub fn world_bounding_box(&self) -> BoundingBox {
-        self.world_bounding_box_to_local(self.local_bounding_box())
-    }
-
-    pub fn local_bounding_box(&self) -> BoundingBox {
-        let tile_bounds = self.tiles.bounds();
-        BoundingBox::new(
-            tile_bounds.min_corner().map(|x| x as Real) * TILE_SIZE_PIXELS,
-            tile_bounds.size.map(|x| x as Real) * TILE_SIZE_PIXELS,
-        )
-    }
-
-    pub fn world_bounding_box_to_local(&self, bounding_box: BoundingBox) -> BoundingBox {
-        bounding_box.map_corners_unchecked(|corner| self.world_point_to_local(corner))
-    }
-
-    pub fn local_bounding_box_to_world(&self, bounding_box: BoundingBox) -> BoundingBox {
-        bounding_box.map_corners_unchecked(|corner| self.local_point_to_world(corner))
-    }
-
-    pub fn world_point_to_local(&self, point: Point2<Real>) -> Point2<Real> {
-        point - self.position.coords
-    }
-
-    pub fn local_point_to_world(&self, point: Point2<Real>) -> Point2<Real> {
-        point + self.position.coords
-    }
-
-    pub fn effective_mass(&self) -> Real {
-        match self.kind {
-            EntityKind::Static => Real::INFINITY,
-            EntityKind::Dynamic => self.mass,
-        }
-    }
-
-    pub fn momentum(&self) -> Vector2<Real> {
-        match self.kind {
-            EntityKind::Static => vector![0.0, 0.0],
-            EntityKind::Dynamic => self.velocity * self.mass,
-        }
-    }
-
-    pub fn acceleration(&self) -> Vector2<Real> {
-        match self.kind {
-            EntityKind::Static => vector![0.0, 0.0],
-            EntityKind::Dynamic => self.force / self.mass + GRAVITY,
-        }
-    }
-
-    pub fn predicted_displacement(&self) -> Vector2<Real> {
-        match self.kind {
-            EntityKind::Static => vector![0.0, 0.0],
-            EntityKind::Dynamic => {
-                let acceleration = self.acceleration();
-
-                self.velocity * UPDATE_DT + 0.5 * acceleration * UPDATE_DT.powi(2)
-            }
-        }
-    }
-
-    pub fn nudge_displacement(&mut self, axis: usize, amount: Real) {
-        self.velocity[axis] += amount * const { 1.0 / UPDATE_DT };
-    }
-
-    pub fn predicted_swept_volume(&self, axis: usize) -> BoundingBox {
-        const PADDING: Real = TILE_SIZE_PIXELS * 24.0;
-
-        self.world_bounding_box()
-            .expand_by(axis, self.predicted_displacement()[axis])
-            .expand_by(axis, PADDING)
-            .expand_by(axis, -PADDING)
-    }
-
-    pub fn draw(&self, tiles: &TileKindSet) {
-        for IndexedTile {
-            tile: _,
-            shape:
-                EntityTileShape {
-                    kind,
-                    shape,
-                    direction,
-                    ..
-                },
-            origin,
-        } in &self.tiles
-        {
-            let world_origin = self.position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
-
-            let Some(kind) = tiles.inner.get(*kind) else {
-                // This tile's kind is invalid, so just draw a rectangle over each of its tiles
-                for offset in shape.offsets() {
-                    let corner = world_origin + offset.map(|x| x as Real);
-
-                    macroquad::shapes::draw_rectangle(
-                        corner.x as f32,
-                        corner.y as f32,
-                        TILE_SIZE_PIXELS as f32,
-                        TILE_SIZE_PIXELS as f32,
-                        Color::new(1.0, 0.0, 0.0, 0.75),
-                    );
-                }
-
-                continue;
-            };
-
-            let collider = &kind.colliders[*direction as usize];
-
-            for (i, bounding_box) in collider.bounding_boxes.iter().enumerate() {
-                let min_corner = bounding_box.min + world_origin.coords;
-                let size = bounding_box.size();
-                let t = (i % 4) as f32 / 4.0;
-                let color = match self.kind {
-                    EntityKind::Dynamic => Color::new(1.0 - t, 0.0, 1.0, 1.0),
-                    EntityKind::Static => Color::new(0.0, 1.0 - t, 1.0, 1.0),
-                };
-                macroquad::shapes::draw_rectangle_lines(
-                    min_corner.x as f32,
-                    min_corner.y as f32,
-                    size.x as f32,
-                    size.y as f32,
-                    2.0,
-                    color,
-                );
-            }
-        }
     }
 }
 
