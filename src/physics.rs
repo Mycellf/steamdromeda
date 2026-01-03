@@ -94,6 +94,10 @@ impl Physics {
                     scratch_space.insert(next.target, next.offset);
 
                     for &(mut constraint) in &self.constraints[next.target][axis].keep_greater {
+                        if constraint.target == key {
+                            continue;
+                        }
+
                         constraint.offset += next.offset;
                         to_visit.push(constraint);
                     }
@@ -118,6 +122,10 @@ impl Physics {
                     scratch_space.insert(next.target, next.offset);
 
                     for &(mut constraint) in &self.constraints[next.target][axis].keep_less {
+                        if constraint.target == key {
+                            continue;
+                        }
+
                         constraint.offset += next.offset;
                         to_visit.push(constraint);
                     }
@@ -201,25 +209,17 @@ impl Physics {
 
         let intersection_distance = minimum_offset - next_offset;
 
-        let mut negative_side_mass = negative_side.effective_mass();
-        let mut positive_side_mass = positive_side.effective_mass();
+        let negative_side_mass = negative_side.effective_mass();
+        let positive_side_mass = positive_side.effective_mass();
 
-        if negative_side.kind == EntityKind::Static {
-            negative_side_mass = 0.0;
-        }
+        let total_inverse_mass = 1.0 / negative_side_mass + 1.0 / positive_side_mass;
 
-        if positive_side.kind == EntityKind::Static {
-            positive_side_mass = 0.0;
-        }
-
-        let total_mass = negative_side_mass + positive_side_mass;
-
-        if total_mass < Real::EPSILON {
+        if total_inverse_mass < Real::EPSILON {
             return;
         }
 
-        let negative_side_proportion = negative_side_mass / total_mass;
-        let positive_side_proportion = positive_side_mass / total_mass;
+        let negative_side_proportion = 1.0 / negative_side_mass / total_inverse_mass;
+        let positive_side_proportion = 1.0 / positive_side_mass / total_inverse_mass;
 
         negative_side.nudge_displacement(axis, negative_side_proportion * -intersection_distance);
         positive_side.nudge_displacement(axis, positive_side_proportion * intersection_distance);
