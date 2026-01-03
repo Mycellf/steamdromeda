@@ -184,7 +184,7 @@ impl Physics {
 
         let [negative_side, positive_side] = entities
             .get_disjoint_mut([negative_side_key, positive_side_key])
-            .expect("Constraint source and target should be valid");
+            .expect("Constraint source and target should be valid and disjoint");
 
         let negative_side_displacement = negative_side.predicted_displacement()[axis];
         let positive_side_displacement = positive_side.predicted_displacement()[axis];
@@ -546,7 +546,7 @@ impl Iterator for TileShapeOffsets {
                 self.shape
                     .bounds()
                     .linear_index_to_tile_index(self.index as usize + 1)
-                    .unwrap()
+                    .expect("Linear index should be within the bounds of the shape")
                     .coords
             } else {
                 todo!()
