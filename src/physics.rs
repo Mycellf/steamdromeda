@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use macroquad::color::Color;
+use macroquad::{color::Color, math::FloatExt};
 use miscellaneous_grids::{
     TileIndexOffset,
     multi_tile_grid::{IndexedTile, MultiTileGrid, TileShape},
@@ -23,7 +23,8 @@ pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
 pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
 
-pub const SOLVER_ITERATIONS: usize = 1;
+pub const SOLVER_ITERATIONS: usize = 10;
+pub const ITERATION_STRENGTH: Real = 0.15;
 
 #[derive(Clone, Debug)]
 pub struct Physics {
@@ -177,11 +178,13 @@ impl Physics {
                         .get_disjoint_mut([negative_side_key, positive_side_key])
                         .expect("Constraint source and target should be valid and disjoint");
 
-                    negative_side.next_position[axis] += negative_nudge;
-                    positive_side.next_position[axis] += positive_nudge;
+                    negative_side.next_position[axis] += negative_nudge * ITERATION_STRENGTH;
+                    positive_side.next_position[axis] += positive_nudge * ITERATION_STRENGTH;
 
-                    negative_side.velocity[axis] = new_velocity;
-                    positive_side.velocity[axis] = new_velocity;
+                    negative_side.velocity[axis] =
+                        negative_side.velocity[axis].lerp(new_velocity, ITERATION_STRENGTH);
+                    positive_side.velocity[axis] =
+                        positive_side.velocity[axis].lerp(new_velocity, ITERATION_STRENGTH);
                 }
             }
         }

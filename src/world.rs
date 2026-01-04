@@ -99,7 +99,8 @@ impl World {
         entity_keys.push(key);
 
         entity.kind = EntityKind::Dynamic;
-        for i in 0..5 {
+        entity.mass = 0.5;
+        for i in 0..10 {
             entity.position = point![0.0, 64.0 - i as f64 * 16.0];
             let key = physics.entities.insert(entity.clone());
             entity_keys.push(key);
