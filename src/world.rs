@@ -108,6 +108,7 @@ impl World {
         // entity.kind = EntityKind::Static;
         entity.position = point![0.0, -128.0];
         entity.velocity.y = 128.0 * 3.0;
+        entity.mass = 2.0;
         let key = physics.entities.insert(entity);
         entity_keys.push(key);
 
@@ -123,11 +124,6 @@ impl World {
     }
 
     pub fn update(&mut self) {
-        println!("------");
-        for (_, entity) in &self.physics.entities {
-            println!("{:?}, {:?}", entity.position, entity.velocity);
-        }
-
         self.physics.step();
     }
 
@@ -139,7 +135,14 @@ impl World {
 
     pub fn text_input(&mut self, _input: char) {}
 
-    pub fn key_down(&mut self, _input: KeyCode) {}
+    pub fn key_down(&mut self, input: KeyCode) {
+        match input {
+            KeyCode::R => {
+                *self = World::new();
+            }
+            _ => (),
+        }
+    }
 
     pub fn key_up(&mut self, _input: KeyCode) {}
 

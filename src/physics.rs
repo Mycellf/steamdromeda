@@ -146,32 +146,60 @@ impl Physics {
 
         self.update_groups(axis);
 
+        for (_, entity) in &mut self.entities {
+            entity.next_position = entity.position;
+
+            if entity.kind == EntityKind::Dynamic {
+                entity.next_position[axis] += entity.predicted_displacement()[axis];
+            }
+        }
+
         for _ in 0..SOLVER_ITERATIONS {
             for (positive_side_key, constraint_sets) in &self.groups {
                 let constraint_set = &constraint_sets[axis];
 
                 for &constraint in &constraint_set.keep_greater {
-                    Self::check_constraint_greater(
-                        &mut self.entities,
-                        positive_side_key,
-                        constraint,
-                        axis,
-                    );
+                    let Some(([negative_nudge, positive_nudge], new_velocity)) =
+                        Self::check_constraint_greater(
+                            &self.entities,
+                            positive_side_key,
+                            constraint,
+                            axis,
+                        )
+                    else {
+                        continue;
+                    };
+
+                    let negative_side_key = constraint.target;
+
+                    let [negative_side, positive_side] = self
+                        .entities
+                        .get_disjoint_mut([negative_side_key, positive_side_key])
+                        .expect("Constraint source and target should be valid and disjoint");
+
+                    negative_side.next_position[axis] += negative_nudge;
+                    positive_side.next_position[axis] += positive_nudge;
+
+                    negative_side.velocity[axis] = new_velocity;
+                    positive_side.velocity[axis] = new_velocity;
                 }
             }
         }
 
         for (_, entity) in &mut self.entities {
-            entity.position[axis] += entity.predicted_displacement()[axis];
+            if entity.kind == EntityKind::Dynamic {
+                entity.position = entity.next_position;
+            }
         }
     }
 
+    #[must_use]
     fn check_constraint_less(
         entities: &mut SlotMap<EntityKey, Entity>,
         source: EntityKey,
         constraint: Constraint,
         axis: usize,
-    ) {
+    ) -> Option<([Real; 2], Real)> {
         Self::check_constraint_greater(
             entities,
             constraint.target,
@@ -180,31 +208,26 @@ impl Physics {
         )
     }
 
+    #[must_use]
     fn check_constraint_greater(
-        entities: &mut SlotMap<EntityKey, Entity>,
+        entities: &SlotMap<EntityKey, Entity>,
         source: EntityKey,
         constraint: Constraint,
         axis: usize,
-    ) {
+    ) -> Option<([Real; 2], Real)> {
         let positive_side_key = source;
         let negative_side_key = constraint.target;
         let minimum_offset = constraint.offset;
 
-        let [negative_side, positive_side] = entities
-            .get_disjoint_mut([negative_side_key, positive_side_key])
-            .expect("Constraint source and target should be valid and disjoint");
+        assert_ne!(negative_side_key, positive_side_key);
 
-        let negative_side_displacement = negative_side.predicted_displacement()[axis];
-        let positive_side_displacement = positive_side.predicted_displacement()[axis];
+        let negative_side = &entities[negative_side_key];
+        let positive_side = &entities[positive_side_key];
 
-        let delta_offset = positive_side_displacement - negative_side_displacement;
-
-        let current_offset = positive_side.position[axis] - negative_side.position[axis];
-
-        let next_offset = current_offset + delta_offset;
+        let next_offset = positive_side.next_position[axis] - negative_side.next_position[axis];
 
         if next_offset >= minimum_offset {
-            return;
+            return None;
         }
 
         let intersection_distance = minimum_offset - next_offset;
@@ -215,14 +238,28 @@ impl Physics {
         let total_inverse_mass = 1.0 / negative_side_mass + 1.0 / positive_side_mass;
 
         if total_inverse_mass < Real::EPSILON {
-            return;
+            return None;
         }
 
         let negative_side_proportion = 1.0 / negative_side_mass / total_inverse_mass;
         let positive_side_proportion = 1.0 / positive_side_mass / total_inverse_mass;
 
-        negative_side.nudge_displacement(axis, negative_side_proportion * -intersection_distance);
-        positive_side.nudge_displacement(axis, positive_side_proportion * intersection_distance);
+        let total_momentum = negative_side_mass * negative_side.velocity[axis]
+            + positive_side_mass * positive_side.velocity[axis];
+
+        let new_velocity = total_momentum / (negative_side_mass + positive_side_mass);
+
+        Some((
+            [
+                negative_side_proportion * -intersection_distance,
+                positive_side_proportion * intersection_distance,
+            ],
+            if new_velocity.is_finite() {
+                new_velocity
+            } else {
+                0.0
+            },
+        ))
     }
 
     pub fn update_chunk_occupants(&mut self, axis: Option<usize>) {
@@ -231,8 +268,10 @@ impl Physics {
         }
 
         let bounds = |entity: &Entity| {
+            const PADDING: Real = TILE_SIZE_PIXELS * 24.0;
+
             if let Some(axis) = axis {
-                entity.predicted_swept_volume(axis)
+                entity.predicted_swept_volume(axis, PADDING)
             } else {
                 entity.world_bounding_box()
             }
@@ -376,6 +415,8 @@ pub struct Entity {
 
     pub kind: EntityKind,
 
+    pub next_position: Point2<Real>,
+
     pub position: Point2<Real>,
     pub velocity: Vector2<Real>,
 
@@ -400,6 +441,8 @@ impl Entity {
 
             kind,
 
+            next_position: position,
+
             position,
             velocity: vector![0.0, 0.0],
 
@@ -412,6 +455,33 @@ impl Entity {
 
     pub fn step_after(&mut self) {
         self.velocity += self.acceleration() * UPDATE_DT;
+    }
+
+    pub fn collision_constraints_one_sided_with(
+        &self,
+        axis: usize,
+        other: &Entity,
+    ) -> Option<Real> {
+        let self_bounds = self.world_bounding_box();
+        let other_bounds = other.world_bounding_box();
+
+        // other should be directly in the negative direction
+        if self_bounds.min[1 - axis] >= other_bounds.max[1 - axis]
+            || other_bounds.min[1 - axis] >= self_bounds.max[1 - axis]
+            || self_bounds.max[axis] <= other_bounds.min[axis]
+        {
+            return None;
+        }
+
+        let self_local_bounds = self.local_bounding_box();
+        let mut other_bounds_in_self = self.world_bounding_box_to_local(other_bounds);
+        other_bounds_in_self.max[1 - axis] = self_local_bounds.max[1 - axis];
+
+        let other_bounds_in_self = other_bounds_in_self
+            .into_tiles_inclusive(TILE_SIZE_PIXELS)
+            .intersection(&self.tiles.bounds());
+
+        todo!()
     }
 
     pub fn world_bounding_box(&self) -> BoundingBox {
@@ -474,17 +544,11 @@ impl Entity {
         }
     }
 
-    pub fn nudge_displacement(&mut self, axis: usize, amount: Real) {
-        self.velocity[axis] += amount * const { 1.0 / UPDATE_DT };
-    }
-
-    pub fn predicted_swept_volume(&self, axis: usize) -> BoundingBox {
-        const PADDING: Real = TILE_SIZE_PIXELS * 24.0;
-
+    pub fn predicted_swept_volume(&self, axis: usize, padding: Real) -> BoundingBox {
         self.world_bounding_box()
             .expand_by(axis, self.predicted_displacement()[axis])
-            .expand_by(axis, PADDING)
-            .expand_by(axis, -PADDING)
+            .expand_by(axis, padding)
+            .expand_by(axis, -padding)
     }
 
     pub fn draw(&self, tiles: &TileKindSet) {
