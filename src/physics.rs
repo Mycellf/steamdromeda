@@ -23,8 +23,8 @@ pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
 pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
 
-pub const SOLVER_ITERATIONS: usize = 10;
-pub const ITERATION_STRENGTH: Real = 0.15;
+pub const ADDITIONAL_SOLVER_ITERATIONS: usize = 10;
+pub const ADDITIONAL_ITERATION_STRENGTH: Real = 1.0 / ADDITIONAL_SOLVER_ITERATIONS as Real;
 
 #[derive(Clone, Debug)]
 pub struct Physics {
@@ -155,43 +155,49 @@ impl Physics {
             }
         }
 
-        for _ in 0..SOLVER_ITERATIONS {
-            for (positive_side_key, constraint_sets) in &self.groups {
-                let constraint_set = &constraint_sets[axis];
-
-                for &constraint in &constraint_set.keep_greater {
-                    let Some(([negative_nudge, positive_nudge], new_velocity)) =
-                        Self::check_constraint_greater(
-                            &self.entities,
-                            positive_side_key,
-                            constraint,
-                            axis,
-                        )
-                    else {
-                        continue;
-                    };
-
-                    let negative_side_key = constraint.target;
-
-                    let [negative_side, positive_side] = self
-                        .entities
-                        .get_disjoint_mut([negative_side_key, positive_side_key])
-                        .expect("Constraint source and target should be valid and disjoint");
-
-                    negative_side.next_position[axis] += negative_nudge * ITERATION_STRENGTH;
-                    positive_side.next_position[axis] += positive_nudge * ITERATION_STRENGTH;
-
-                    negative_side.velocity[axis] =
-                        negative_side.velocity[axis].lerp(new_velocity, ITERATION_STRENGTH);
-                    positive_side.velocity[axis] =
-                        positive_side.velocity[axis].lerp(new_velocity, ITERATION_STRENGTH);
-                }
-            }
+        for _ in 0..ADDITIONAL_SOLVER_ITERATIONS {
+            self.iterate_axis(axis, ADDITIONAL_ITERATION_STRENGTH);
         }
+
+        self.iterate_axis(axis, 1.0);
 
         for (_, entity) in &mut self.entities {
             if entity.kind == EntityKind::Dynamic {
                 entity.position = entity.next_position;
+            }
+        }
+    }
+
+    pub fn iterate_axis(&mut self, axis: usize, strength: f64) {
+        for (positive_side_key, constraint_sets) in &self.groups {
+            let constraint_set = &constraint_sets[axis];
+
+            for &constraint in &constraint_set.keep_greater {
+                let Some(([negative_nudge, positive_nudge], new_velocity)) =
+                    Self::check_constraint_greater(
+                        &self.entities,
+                        positive_side_key,
+                        constraint,
+                        axis,
+                    )
+                else {
+                    continue;
+                };
+
+                let negative_side_key = constraint.target;
+
+                let [negative_side, positive_side] = self
+                    .entities
+                    .get_disjoint_mut([negative_side_key, positive_side_key])
+                    .expect("Constraint source and target should be valid and disjoint");
+
+                negative_side.next_position[axis] += negative_nudge * strength;
+                positive_side.next_position[axis] += positive_nudge * strength;
+
+                negative_side.velocity[axis] =
+                    negative_side.velocity[axis].lerp(new_velocity, strength);
+                positive_side.velocity[axis] =
+                    positive_side.velocity[axis].lerp(new_velocity, strength);
             }
         }
     }
