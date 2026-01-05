@@ -26,7 +26,7 @@ pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8];
 pub const ADDITIONAL_SOLVER_ITERATIONS: usize = 10;
 pub const ADDITIONAL_ITERATION_STRENGTH: Real = 1.0 / ADDITIONAL_SOLVER_ITERATIONS as Real;
 
-const ENTITY_COLLISION_CHECK_PADDING: Real = TILE_SIZE_PIXELS * 24.0;
+pub const ENTITY_COLLISION_CHECK_PADDING: Real = TILE_SIZE_PIXELS * 24.0;
 
 #[derive(Clone, Debug)]
 pub struct Physics {
