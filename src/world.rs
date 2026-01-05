@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point, vector};
 
@@ -11,6 +9,7 @@ use crate::physics::{
 pub struct World {
     pub physics: Physics,
     pub key_to_delete: EntityKey,
+    pub paused: bool,
 }
 
 impl World {
@@ -107,22 +106,28 @@ impl World {
             physics.entities.insert(entity.clone());
         }
 
-        // entity.kind = EntityKind::Static;
+        // entity.position = point![-128.0, 0.0];
+        // entity.velocity = vector![16.0, 16.0];
+        // physics.entities.insert(entity.clone());
+
         entity.position = point![0.0, -1024.0];
-        entity.mass = 1.0;
+        entity.velocity = vector![0.0, 0.0];
         entity.force += vector![0.0, 1024.0];
         let key_to_delete = physics.entities.insert(entity);
 
         Self {
             physics,
             key_to_delete,
+            paused: false,
         }
     }
 
     pub fn update(&mut self) {
-        let start = Instant::now();
-        self.physics.step();
-        println!("{:?}", start.elapsed());
+        if !self.paused {
+            let start = std::time::Instant::now();
+            self.physics.step();
+            println!("{:?}", start.elapsed());
+        }
     }
 
     pub fn draw(&mut self) {
@@ -140,6 +145,9 @@ impl World {
             }
             KeyCode::Space => {
                 self.physics.remove_entity(self.key_to_delete);
+            }
+            KeyCode::P => {
+                self.paused ^= true;
             }
             _ => (),
         }

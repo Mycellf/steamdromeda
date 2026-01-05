@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use macroquad::{color::Color, math::FloatExt};
+use macroquad::color::Color;
 use miscellaneous_grids::{
     TileIndex, TileIndexOffset,
     multi_tile_grid::{IndexedTile, MultiTileGrid, TileShape},
@@ -14,9 +14,6 @@ use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 use crate::UPDATE_DT;
 
 pub type Real = f64;
-
-/// NOTE: Perhaps surface to user as a "physics quality" setting?
-pub const SOLVER_ITERATIONS_PER_STEP: usize = 10;
 
 pub const PIXELS_PER_METER: Real = TILE_SIZE_PIXELS;
 
@@ -303,11 +300,7 @@ impl Physics {
             }
         }
 
-        for strength in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] {
-            for _ in 0..SOLVER_ITERATIONS_PER_STEP {
-                self.iterate_axis(axis, strength);
-            }
-        }
+        self.iterate_axis(axis);
 
         for (_, entity) in &mut self.entities {
             if entity.kind == EntityKind::Dynamic {
@@ -316,7 +309,7 @@ impl Physics {
         }
     }
 
-    pub fn iterate_axis(&mut self, axis: usize, strength: f64) {
+    pub fn iterate_axis(&mut self, axis: usize) {
         for (positive_side_key, constraint_sets) in &self.groups {
             let constraint_set = &constraint_sets[axis];
 
@@ -339,13 +332,11 @@ impl Physics {
                     .get_disjoint_mut([negative_side_key, positive_side_key])
                     .expect("Constraint source and target should be valid and disjoint");
 
-                negative_side.next_position[axis] += negative_nudge * strength;
-                positive_side.next_position[axis] += positive_nudge * strength;
+                negative_side.next_position[axis] += negative_nudge;
+                positive_side.next_position[axis] += positive_nudge;
 
-                negative_side.velocity[axis] =
-                    negative_side.velocity[axis].lerp(new_velocity, strength);
-                positive_side.velocity[axis] =
-                    positive_side.velocity[axis].lerp(new_velocity, strength);
+                negative_side.velocity[axis] = new_velocity;
+                positive_side.velocity[axis] = new_velocity;
             }
         }
     }
