@@ -23,10 +23,12 @@ pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
 pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8];
 
-pub const ADDITIONAL_SOLVER_ITERATIONS: usize = 10;
-pub const ADDITIONAL_ITERATION_STRENGTH: Real = 1.0 / ADDITIONAL_SOLVER_ITERATIONS as Real;
-
 pub const ENTITY_COLLISION_CHECK_PADDING: Real = TILE_SIZE_PIXELS * 24.0;
+/// Increasing this results in objects being able to intersect with each other slightly more before
+/// a constraint is generated
+pub const TILE_COLLISION_EPSILON: Real = 1.0;
+/// Increasing this results in objects being held at a certain distance from each other
+pub const COLLISION_INTERSECTION_EPSILON: Real = 0.0;
 
 #[derive(Clone, Debug)]
 pub struct Physics {
@@ -292,11 +294,9 @@ impl Physics {
             }
         }
 
-        for _ in 0..ADDITIONAL_SOLVER_ITERATIONS {
-            self.iterate_axis(axis, ADDITIONAL_ITERATION_STRENGTH);
+        for strength in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] {
+            self.iterate_axis(axis, strength);
         }
-
-        self.iterate_axis(axis, 1.0);
 
         for (_, entity) in &mut self.entities {
             if entity.kind == EntityKind::Dynamic {
@@ -370,7 +370,9 @@ impl Physics {
         let negative_side = &entities[negative_side_key];
         let positive_side = &entities[positive_side_key];
 
-        let next_offset = positive_side.next_position[axis] - negative_side.next_position[axis];
+        let next_offset = positive_side.next_position[axis]
+            - negative_side.next_position[axis]
+            - COLLISION_INTERSECTION_EPSILON;
 
         if next_offset >= minimum_offset {
             return None;
@@ -1225,9 +1227,12 @@ impl TileCollider {
 
         for self_rect in &self.bounding_boxes {
             for other_rect in &other.bounding_boxes {
-                if self_rect.max[1 - axis] > other_rect.min[1 - axis] + offset[1 - axis]
-                    && other_rect.max[1 - axis] + offset[1 - axis] > self_rect.min[1 - axis]
-                    && other_rect.max[axis] + offset[axis] > self_rect.min[axis]
+                if self_rect.max[1 - axis] - TILE_COLLISION_EPSILON
+                    > other_rect.min[1 - axis] + offset[1 - axis]
+                    && other_rect.max[1 - axis] + offset[1 - axis] - TILE_COLLISION_EPSILON
+                        > self_rect.min[1 - axis]
+                    && other_rect.max[axis] + offset[axis] - TILE_COLLISION_EPSILON
+                        > self_rect.min[axis]
                 {
                     let offset = self_rect.max[axis] - other_rect.min[axis];
                     if result.is_none_or(|result| offset > result) {
