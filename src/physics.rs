@@ -202,30 +202,33 @@ impl Physics {
                 .collect::<Vec<_>>();
 
             while let Some(next) = to_visit.pop() {
-                if scratch_space.contains_key(next.target) {
-                    let previous = &mut scratch_space[next.target];
-                    *previous = previous.max(next.offset);
+                if let Some(previous) = scratch_space.get_mut(next.target) {
+                    if next.offset > *previous {
+                        *previous = next.offset;
+                    } else {
+                        continue;
+                    }
                 } else {
                     scratch_space.insert(next.target, next.offset);
+                }
 
-                    if self.entities[next.target].kind == EntityKind::Static {
+                if self.entities[next.target].kind == EntityKind::Static {
+                    continue;
+                }
+
+                for &(mut constraint) in self
+                    .user_constraints
+                    .get(next.target)
+                    .into_iter()
+                    .chain(self.collision_constraints.get(next.target))
+                    .flat_map(|constraint_sets| &constraint_sets[axis].keep_greater)
+                {
+                    if constraint.target == key {
                         continue;
                     }
 
-                    for &(mut constraint) in self
-                        .user_constraints
-                        .get(next.target)
-                        .into_iter()
-                        .chain(self.collision_constraints.get(next.target))
-                        .flat_map(|constraint_sets| &constraint_sets[axis].keep_greater)
-                    {
-                        if constraint.target == key {
-                            continue;
-                        }
-
-                        constraint.offset += next.offset;
-                        to_visit.push(constraint);
-                    }
+                    constraint.offset += next.offset;
+                    to_visit.push(constraint);
                 }
             }
 
@@ -247,30 +250,33 @@ impl Physics {
                 .collect::<Vec<_>>();
 
             while let Some(next) = to_visit.pop() {
-                if scratch_space.contains_key(next.target) {
-                    let previous = &mut scratch_space[next.target];
-                    *previous = previous.min(next.offset);
+                if let Some(previous) = scratch_space.get_mut(next.target) {
+                    if next.offset < *previous {
+                        *previous = next.offset;
+                    } else {
+                        continue;
+                    }
                 } else {
                     scratch_space.insert(next.target, next.offset);
+                }
 
-                    if self.entities[next.target].kind == EntityKind::Static {
+                if self.entities[next.target].kind == EntityKind::Static {
+                    continue;
+                }
+
+                for &(mut constraint) in self
+                    .user_constraints
+                    .get(next.target)
+                    .into_iter()
+                    .chain(self.collision_constraints.get(next.target))
+                    .flat_map(|constraint_sets| &constraint_sets[axis].keep_less)
+                {
+                    if constraint.target == key {
                         continue;
                     }
 
-                    for &(mut constraint) in self
-                        .user_constraints
-                        .get(next.target)
-                        .into_iter()
-                        .chain(self.collision_constraints.get(next.target))
-                        .flat_map(|constraint_sets| &constraint_sets[axis].keep_less)
-                    {
-                        if constraint.target == key {
-                            continue;
-                        }
-
-                        constraint.offset += next.offset;
-                        to_visit.push(constraint);
-                    }
+                    constraint.offset += next.offset;
+                    to_visit.push(constraint);
                 }
             }
 
