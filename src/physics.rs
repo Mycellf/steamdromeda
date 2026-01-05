@@ -203,6 +203,10 @@ impl Physics {
                 } else {
                     scratch_space.insert(next.target, next.offset);
 
+                    if self.entities[next.target].kind == EntityKind::Static {
+                        continue;
+                    }
+
                     for &(mut constraint) in self
                         .user_constraints
                         .get(next.target)
@@ -243,6 +247,10 @@ impl Physics {
                     *previous = previous.min(next.offset);
                 } else {
                     scratch_space.insert(next.target, next.offset);
+
+                    if self.entities[next.target].kind == EntityKind::Static {
+                        continue;
+                    }
 
                     for &(mut constraint) in self
                         .user_constraints
