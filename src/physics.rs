@@ -464,17 +464,19 @@ impl Physics {
             return None;
         }
 
-        for axis in [0, 1] {
-            let constraint_set = &self.user_constraints[key][axis];
-            let constraints = constraint_set
-                .keep_less
-                .iter()
-                .chain(&constraint_set.keep_greater)
-                .map(|&Constraint { target, .. }| target)
-                .collect::<Vec<_>>();
+        if self.user_constraints.contains_key(key) {
+            for axis in [0, 1] {
+                let constraint_set = &self.user_constraints[key][axis];
+                let constraints = constraint_set
+                    .keep_less
+                    .iter()
+                    .chain(&constraint_set.keep_greater)
+                    .map(|&Constraint { target, .. }| target)
+                    .collect::<Vec<_>>();
 
-            for target in constraints {
-                self.remove_constraints(key, target, Ordering::Equal, axis);
+                for target in constraints {
+                    self.remove_constraints(key, target, Ordering::Equal, axis);
+                }
             }
         }
 
