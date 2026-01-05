@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 
 use macroquad::{color::Color, math::FloatExt};
 use miscellaneous_grids::{
-    TileIndexOffset,
+    TileIndex, TileIndexOffset,
     multi_tile_grid::{IndexedTile, MultiTileGrid, TileShape},
     tile_grid::{Empty, TileGrid},
     tile_rect::TileRect,
@@ -493,8 +493,9 @@ impl Entity {
         self.velocity += self.acceleration() * UPDATE_DT;
     }
 
-    pub fn collision_constraints_one_sided_with(
+    pub fn cast_self_from_positive_to(
         &self,
+        tiles: &TileKindSet,
         axis: usize,
         other: &Entity,
     ) -> Option<Real> {
@@ -509,27 +510,152 @@ impl Entity {
             return None;
         }
 
-        let self_local_bounds = self.local_bounding_box();
-        let mut other_bounds_in_self = self.world_bounding_box_to_local(other_bounds);
-        other_bounds_in_self.max[1 - axis] = self_local_bounds.max[1 - axis];
-
-        let other_bounds_in_self = other_bounds_in_self
+        let mut other_bounds_in_self = self.world_bounding_box_to_local(other.world_bounding_box());
+        other_bounds_in_self.max[1 - axis] = self.local_bounding_box().max[1 - axis];
+        let mut other_bounds_in_self = other_bounds_in_self
             .into_tiles_inclusive(TILE_SIZE_PIXELS)
-            .intersection(&self.tiles.bounds());
+            .intersection(&self.tiles.bounds())?;
 
-        todo!()
+        let mut self_bounds_in_other =
+            other.world_bounding_box_to_local(self.tile_rect_to_world(other_bounds_in_self));
+        self_bounds_in_other.min[axis] = other.local_bounding_box().min[axis];
+        let mut self_bounds_in_other = self_bounds_in_other.into_tiles_inclusive(TILE_SIZE_PIXELS);
+
+        let height = other_bounds_in_self.size[axis];
+        other_bounds_in_self.size[axis] = 1;
+
+        self_bounds_in_other.origin[axis] += self_bounds_in_other.size[axis] as isize - 1;
+        self_bounds_in_other.size[axis] = 1;
+
+        for _ in 0..height {
+            let result = other.cast_bounds_from_positive_to_self(
+                tiles,
+                axis,
+                self,
+                self_bounds_in_other,
+                other_bounds_in_self,
+            );
+
+            if result.is_some() {
+                return result;
+            }
+
+            other_bounds_in_self.origin[axis] += 1;
+            self_bounds_in_other.origin[axis] += 1;
+        }
+
+        None
+    }
+
+    /// Treats `self_bounds_start` and `other_bounds` as though `size[axis] == 1`
+    pub fn cast_bounds_from_positive_to_self(
+        &self,
+        tiles: &TileKindSet,
+        axis: usize,
+        other: &Entity,
+        mut self_bounds_start: TileRect,
+        other_bounds: TileRect,
+    ) -> Option<Real> {
+        self_bounds_start.origin[axis] =
+            self_bounds_start.origin[axis].min(self.tiles.bounds().max_x());
+
+        let other_width = other_bounds.size[1 - axis];
+        let self_width = self_bounds_start.size[1 - axis];
+
+        let exact = self_width == other_width;
+
+        let height = self_bounds_start.origin[axis] - self.tiles.bounds().origin[axis] + 1;
+        let height = usize::try_from(height).ok()?;
+
+        for _ in 0..height {
+            let mut column_result = None;
+
+            for i in 0..other_width {
+                let mut other_index = other_bounds.origin;
+                other_index[1 - axis] += i as isize;
+
+                if other.tiles.get_tile(other_index).is_none() {
+                    continue;
+                }
+
+                let mut self_index = self_bounds_start.origin;
+                self_index[1 - axis] += i as isize;
+
+                for _ in 0..if exact { 1 } else { 2 } {
+                    let result = self.check_tiles_for_collision_from_positive(
+                        tiles,
+                        axis,
+                        other,
+                        self_index,
+                        other_index,
+                    );
+
+                    if column_result.is_none_or(|column_result| result > column_result) {
+                        column_result = Some(result);
+                    }
+
+                    self_index[1 - axis] += 1;
+                }
+            }
+
+            self_bounds_start.origin[axis] -= 1;
+        }
+
+        None
+    }
+
+    pub fn check_tiles_for_collision_from_positive(
+        &self,
+        tiles: &TileKindSet,
+        axis: usize,
+        other: &Entity,
+        self_index: TileIndex,
+        other_index: TileIndex,
+    ) -> Option<Real> {
+        let self_tile = self.tiles.get_tile(self_index)?;
+        let self_tile_kind = tiles.inner.get(self_tile.shape.kind)?;
+        let self_tile_collider = &self_tile_kind.colliders[self_tile.shape.direction as usize];
+
+        let other_tile = self.tiles.get_tile(other_index)?;
+        let other_tile_kind = tiles.inner.get(other_tile.shape.kind)?;
+        let other_tile_collider = &other_tile_kind.colliders[other_tile.shape.direction as usize];
+
+        let self_tile_local_position = (self_tile.origin + self_tile.shape.shape.offset())
+            .map(|x| x as Real)
+            * TILE_SIZE_PIXELS;
+
+        let other_tile_local_position = (other_tile.origin + other_tile.shape.shape.offset())
+            .map(|x| x as Real)
+            * TILE_SIZE_PIXELS;
+
+        let offset = other.local_point_to_world(other_tile_local_position)
+            - self.local_point_to_world(self_tile_local_position);
+
+        let result =
+            self_tile_collider.check_for_collision_from_positive(axis, other_tile_collider, offset);
+
+        result.map(|collider_offset| {
+            collider_offset + self_tile_local_position[axis] - other_tile_local_position[axis]
+        })
     }
 
     pub fn world_bounding_box(&self) -> BoundingBox {
-        self.world_bounding_box_to_local(self.local_bounding_box())
+        self.local_bounding_box_to_world(self.local_bounding_box())
     }
 
     pub fn local_bounding_box(&self) -> BoundingBox {
-        let tile_bounds = self.tiles.bounds();
+        self.tile_rect_to_local(self.tiles.bounds())
+    }
+
+    pub fn tile_rect_to_local(&self, tile_rect: TileRect) -> BoundingBox {
         BoundingBox::new(
-            tile_bounds.min_corner().map(|x| x as Real) * TILE_SIZE_PIXELS,
-            tile_bounds.size.map(|x| x as Real) * TILE_SIZE_PIXELS,
+            tile_rect.min_corner().map(|x| x as Real) * TILE_SIZE_PIXELS,
+            tile_rect.size.map(|x| x as Real) * TILE_SIZE_PIXELS,
         )
+    }
+
+    pub fn tile_rect_to_world(&self, tile_bounds: TileRect) -> BoundingBox {
+        self.local_bounding_box_to_world(self.tile_rect_to_local(tile_bounds))
     }
 
     pub fn world_bounding_box_to_local(&self, bounding_box: BoundingBox) -> BoundingBox {
@@ -917,6 +1043,33 @@ impl TileCollider {
                 .map(|bounding_box| bounding_box.rotate_counter_clockwise_within(bounds))
                 .collect(),
         }
+    }
+
+    pub fn check_for_collision_from_positive(
+        &self,
+        axis: usize,
+        other: &TileCollider,
+        offset: Vector2<Real>,
+    ) -> Option<Real> {
+        let mut result = None;
+
+        for self_rect in &self.bounding_boxes {
+            for other_rect in &other.bounding_boxes {
+                let other_rect = other_rect.translate(-offset);
+
+                if self_rect.max[1 - axis] > other_rect.min[1 - axis]
+                    && other_rect.max[1 - axis] > self_rect.min[1 - axis]
+                    && other_rect.max[axis] > self_rect.min[axis]
+                {
+                    let offset = self_rect.max[axis] - other_rect.min[axis];
+                    if result.is_none_or(|result| offset > result) {
+                        result = Some(offset);
+                    }
+                }
+            }
+        }
+
+        result
     }
 }
 
