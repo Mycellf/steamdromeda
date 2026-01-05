@@ -21,7 +21,7 @@ pub const TILE_SIZE_PIXELS: Real = 8.0;
 pub const CHUNK_SIZE_TILES: Real = 16.0;
 pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
-pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
+pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8];
 
 pub const ADDITIONAL_SOLVER_ITERATIONS: usize = 10;
 pub const ADDITIONAL_ITERATION_STRENGTH: Real = 1.0 / ADDITIONAL_SOLVER_ITERATIONS as Real;
@@ -446,12 +446,17 @@ pub struct Entity {
 
     pub kind: EntityKind,
 
+    /// Units = pixels
     pub next_position: Point2<Real>,
-
+    /// Units = pixels
     pub position: Point2<Real>,
+
+    /// Units = meters/second
     pub velocity: Vector2<Real>,
 
+    /// Units = newtons
     pub force: Vector2<Real>,
+    /// Units = kilograms
     pub mass: Real,
 }
 
@@ -560,7 +565,7 @@ impl Entity {
     pub fn acceleration(&self) -> Vector2<Real> {
         match self.kind {
             EntityKind::Static => vector![0.0, 0.0],
-            EntityKind::Dynamic => self.force * PIXELS_PER_METER / self.mass + GRAVITY,
+            EntityKind::Dynamic => self.force / self.mass + GRAVITY,
         }
     }
 
@@ -570,7 +575,10 @@ impl Entity {
             EntityKind::Dynamic => {
                 let acceleration = self.acceleration();
 
-                self.velocity * UPDATE_DT + 0.5 * acceleration * UPDATE_DT.powi(2)
+                let displacement_meters =
+                    self.velocity * UPDATE_DT + 0.5 * acceleration * UPDATE_DT.powi(2);
+
+                displacement_meters * PIXELS_PER_METER
             }
         }
     }
