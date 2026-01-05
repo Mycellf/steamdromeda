@@ -26,6 +26,8 @@ pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8];
 pub const ADDITIONAL_SOLVER_ITERATIONS: usize = 10;
 pub const ADDITIONAL_ITERATION_STRENGTH: Real = 1.0 / ADDITIONAL_SOLVER_ITERATIONS as Real;
 
+const ENTITY_COLLISION_CHECK_PADDING: Real = TILE_SIZE_PIXELS * 24.0;
+
 #[derive(Clone, Debug)]
 pub struct Physics {
     pub entities: SlotMap<EntityKey, Entity>,
@@ -61,6 +63,10 @@ impl Physics {
         }
 
         self.groups.retain(|key, _| self.entities.contains_key(key));
+        self.user_constraints
+            .retain(|key, _| self.entities.contains_key(key));
+        self.collision_constraints
+            .retain(|key, _| self.entities.contains_key(key));
 
         self.step_axis(0);
         self.step_axis(1);
@@ -74,24 +80,115 @@ impl Physics {
         self.update_chunk_occupants(None);
     }
 
+    pub fn update_entity_collisions(&mut self, axis: usize) {
+        let mut scratch_space =
+            SecondaryMap::<EntityKey, ()>::with_capacity(self.entities.capacity());
+
+        for (_, constraint_sets) in &mut self.collision_constraints {
+            let constraint_set = &mut constraint_sets[axis];
+
+            constraint_set.keep_less.clear();
+            constraint_set.keep_greater.clear();
+        }
+
+        for (self_key, entity) in &self.entities {
+            let swept_volume = entity.predicted_swept_volume(axis, ENTITY_COLLISION_CHECK_PADDING);
+
+            for chunk_index in swept_volume
+                .into_tiles_inclusive(CHUNK_SIZE_PIXELS)
+                .indices()
+            {
+                let chunk = &self.chunks[chunk_index];
+                scratch_space.extend(
+                    chunk
+                        .static_occupants
+                        .iter()
+                        .chain(&chunk.dynamic_occupants)
+                        .map(|&key| (key, ())),
+                );
+            }
+
+            let mut collision_constraints = self
+                .collision_constraints
+                .get(self_key)
+                .map(|constraint_sets| &constraint_sets[axis]);
+
+            for (other_key, _) in scratch_space.drain() {
+                if !collision_constraints.is_none_or(|collision_constraints| {
+                    collision_constraints
+                        .keep_less
+                        .iter()
+                        .any(|&Constraint { target, .. }| target == other_key)
+                }) {
+                    let collision = self.entities[other_key].cast_self_from_positive_to(
+                        &self.tiles,
+                        axis,
+                        &self.entities[self_key],
+                    );
+
+                    if let Some(offset) = collision {
+                        add_constraint(
+                            &mut self.collision_constraints,
+                            other_key,
+                            self_key,
+                            offset,
+                            Ordering::Greater,
+                            axis,
+                        );
+
+                        collision_constraints = Some(&self.collision_constraints[self_key][axis]);
+                    }
+                }
+
+                if !collision_constraints.is_none_or(|collision_constraints| {
+                    collision_constraints
+                        .keep_greater
+                        .iter()
+                        .any(|&Constraint { target, .. }| target == other_key)
+                }) {
+                    let collision = self.entities[self_key].cast_self_from_positive_to(
+                        &self.tiles,
+                        axis,
+                        &self.entities[other_key],
+                    );
+
+                    if let Some(offset) = collision {
+                        add_constraint(
+                            &mut self.collision_constraints,
+                            self_key,
+                            other_key,
+                            offset,
+                            Ordering::Greater,
+                            axis,
+                        );
+
+                        collision_constraints = Some(&self.collision_constraints[self_key][axis]);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn update_groups(&mut self, axis: usize) {
         let mut scratch_space =
             SecondaryMap::<EntityKey, f64>::with_capacity(self.entities.capacity());
 
-        for (key, constraint_sets) in self
-            .user_constraints
-            .iter()
-            .chain(&self.collision_constraints)
-        {
+        for key in self.entities.keys() {
             if !self.groups.contains_key(key) {
                 self.groups.insert(key, Default::default());
             }
 
-            let constraint_set = &constraint_sets[axis];
             let group = &mut self.groups[key][axis];
 
             // Check keep_greater constraints
-            let mut to_visit = constraint_set.keep_greater.clone();
+            let mut to_visit = self
+                .user_constraints
+                .get(key)
+                .into_iter()
+                .chain(self.collision_constraints.get(key))
+                .flat_map(|constraint_sets| &constraint_sets[axis].keep_greater)
+                .copied()
+                .collect::<Vec<_>>();
 
             while let Some(next) = to_visit.pop() {
                 if scratch_space.contains_key(next.target) {
@@ -100,10 +197,12 @@ impl Physics {
                 } else {
                     scratch_space.insert(next.target, next.offset);
 
-                    for &(mut constraint) in self.user_constraints[next.target][axis]
-                        .keep_greater
-                        .iter()
-                        .chain(&self.collision_constraints[next.target][axis].keep_greater)
+                    for &(mut constraint) in self
+                        .user_constraints
+                        .get(next.target)
+                        .into_iter()
+                        .chain(self.collision_constraints.get(next.target))
+                        .flat_map(|constraint_sets| &constraint_sets[axis].keep_greater)
                     {
                         if constraint.target == key {
                             continue;
@@ -123,7 +222,14 @@ impl Physics {
             );
 
             // Check keep_less constraints
-            let mut to_visit = constraint_set.keep_less.clone();
+            let mut to_visit = self
+                .user_constraints
+                .get(key)
+                .into_iter()
+                .chain(self.collision_constraints.get(key))
+                .flat_map(|constraint_sets| &constraint_sets[axis].keep_less)
+                .copied()
+                .collect::<Vec<_>>();
 
             while let Some(next) = to_visit.pop() {
                 if scratch_space.contains_key(next.target) {
@@ -132,10 +238,12 @@ impl Physics {
                 } else {
                     scratch_space.insert(next.target, next.offset);
 
-                    for &(mut constraint) in self.user_constraints[next.target][axis]
-                        .keep_less
-                        .iter()
-                        .chain(&self.collision_constraints[next.target][axis].keep_less)
+                    for &(mut constraint) in self
+                        .user_constraints
+                        .get(next.target)
+                        .into_iter()
+                        .chain(self.collision_constraints.get(next.target))
+                        .flat_map(|constraint_sets| &constraint_sets[axis].keep_less)
                     {
                         if constraint.target == key {
                             continue;
@@ -159,6 +267,7 @@ impl Physics {
     pub fn step_axis(&mut self, axis: usize) {
         self.update_chunk_occupants(Some(axis));
 
+        self.update_entity_collisions(axis);
         self.update_groups(axis);
 
         for (_, entity) in &mut self.entities {
@@ -291,10 +400,9 @@ impl Physics {
         }
 
         let bounds = |entity: &Entity| {
-            const PADDING: Real = TILE_SIZE_PIXELS * 24.0;
-
             if let Some(axis) = axis {
-                entity.predicted_swept_volume(axis, PADDING)
+                // Adding the padding here would result in double-applying it.
+                entity.predicted_swept_volume(axis, 0.0)
             } else {
                 entity.world_bounding_box()
             }
@@ -422,6 +530,82 @@ impl Physics {
 
         Some(self.entities.remove(key).unwrap())
     }
+}
+
+pub fn add_constraint(
+    constraints: &mut SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+    source: EntityKey,
+    target: EntityKey,
+    offset: Real,
+    direction: Ordering,
+    axis: usize,
+) {
+    let constraint = Constraint { target, offset };
+    let inverse = constraint.inverse(source);
+
+    if !constraints.contains_key(source) {
+        constraints.insert(source, [const { ConstraintSet::new() }; 2]);
+    }
+
+    if !constraints.contains_key(target) {
+        constraints.insert(target, [const { ConstraintSet::new() }; 2]);
+    }
+
+    if direction.is_ge() {
+        constraints[source][axis].keep_greater.push(constraint);
+        constraints[target][axis].keep_less.push(inverse);
+    }
+
+    if direction.is_le() {
+        constraints[source][axis].keep_less.push(constraint);
+        constraints[target][axis].keep_greater.push(inverse);
+    }
+}
+
+pub fn remove_constraints(
+    constraints: &mut SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+    source: EntityKey,
+    target: EntityKey,
+    direction: Ordering,
+    axis: usize,
+) -> Option<usize> {
+    let mut num_removed = 0;
+
+    let mut check = |constraint: &Constraint, target: EntityKey| {
+        let keep = constraint.target != target;
+
+        if !keep {
+            num_removed += 1;
+        }
+
+        keep
+    };
+
+    let Some([source_constraints, target_constraints]) =
+        constraints.get_disjoint_mut([source, target])
+    else {
+        return None;
+    };
+
+    if direction.is_ge() {
+        source_constraints[axis]
+            .keep_greater
+            .retain(|constraint| check(constraint, target));
+        target_constraints[axis]
+            .keep_less
+            .retain(|constraint| check(constraint, source));
+    }
+
+    if direction.is_le() {
+        source_constraints[axis]
+            .keep_less
+            .retain(|constraint| check(constraint, target));
+        target_constraints[axis]
+            .keep_greater
+            .retain(|constraint| check(constraint, source));
+    }
+
+    Some(num_removed)
 }
 
 #[derive(Clone, Debug)]

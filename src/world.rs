@@ -1,5 +1,3 @@
-use std::cmp::Ordering;
-
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point, vector};
 
@@ -92,18 +90,14 @@ impl World {
 
         entity.tiles.shrink_to_fit();
 
-        let mut entity_keys = Vec::new();
-
         entity.kind = EntityKind::Static;
         entity.position = point![0.0, 96.0];
-        let key = physics.entities.insert(entity.clone());
-        entity_keys.push(key);
+        physics.entities.insert(entity.clone());
 
         entity.kind = EntityKind::Dynamic;
         for i in 0..10 {
             entity.position = point![0.0, 64.0 - i as f64 * 16.0];
-            let key = physics.entities.insert(entity.clone());
-            entity_keys.push(key);
+            physics.entities.insert(entity.clone());
         }
 
         // entity.kind = EntityKind::Static;
@@ -111,15 +105,6 @@ impl World {
         entity.mass = 1.0;
         entity.force += vector![0.0, 128.0];
         let key_to_delete = physics.entities.insert(entity);
-        entity_keys.push(key_to_delete);
-
-        for window in entity_keys.windows(2) {
-            let &[above, below] = window else {
-                unreachable!()
-            };
-
-            physics.add_constraint(above, below, 16.0, Ordering::Greater, 1);
-        }
 
         Self {
             physics,
