@@ -1225,11 +1225,9 @@ impl TileCollider {
 
         for self_rect in &self.bounding_boxes {
             for other_rect in &other.bounding_boxes {
-                let translated_other_rect = other_rect.translate(offset);
-
-                if self_rect.max[1 - axis] > translated_other_rect.min[1 - axis]
-                    && translated_other_rect.max[1 - axis] > self_rect.min[1 - axis]
-                    && translated_other_rect.max[axis] > self_rect.min[axis]
+                if self_rect.max[1 - axis] > other_rect.min[1 - axis] + offset[1 - axis]
+                    && other_rect.max[1 - axis] + offset[1 - axis] > self_rect.min[1 - axis]
+                    && other_rect.max[axis] + offset[axis] > self_rect.min[axis]
                 {
                     let offset = self_rect.max[axis] - other_rect.min[axis];
                     if result.is_none_or(|result| offset > result) {
