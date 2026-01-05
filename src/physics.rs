@@ -335,7 +335,7 @@ impl Physics {
         }
     }
 
-    pub fn remove_constraint(
+    pub fn remove_constraints(
         &mut self,
         source: EntityKey,
         target: EntityKey,
@@ -378,7 +378,29 @@ impl Physics {
                 .retain(|constraint| check(constraint, source));
         }
 
-        Some(num_removed / 2)
+        Some(num_removed)
+    }
+
+    pub fn remove_entity(&mut self, key: EntityKey) -> Option<Entity> {
+        if !self.entities.contains_key(key) {
+            return None;
+        }
+
+        for axis in [0, 1] {
+            let constraint_set = &self.constraints[key][axis];
+            let constraints = constraint_set
+                .keep_less
+                .iter()
+                .chain(&constraint_set.keep_greater)
+                .map(|&Constraint { target, .. }| target)
+                .collect::<Vec<_>>();
+
+            for target in constraints {
+                self.remove_constraints(key, target, Ordering::Equal, axis);
+            }
+        }
+
+        Some(self.entities.remove(key).unwrap())
     }
 }
 
@@ -538,7 +560,7 @@ impl Entity {
     pub fn acceleration(&self) -> Vector2<Real> {
         match self.kind {
             EntityKind::Static => vector![0.0, 0.0],
-            EntityKind::Dynamic => self.force / self.mass + GRAVITY,
+            EntityKind::Dynamic => self.force * PIXELS_PER_METER / self.mass + GRAVITY,
         }
     }
 

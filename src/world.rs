@@ -4,12 +4,13 @@ use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point, vector};
 
 use crate::physics::{
-    BoundingBox, Entity, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS, TileCollider,
-    TileDirection, TileKind, TileShapeKind,
+    BoundingBox, Entity, EntityKey, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS,
+    TileCollider, TileDirection, TileKind, TileShapeKind,
 };
 
 pub struct World {
     pub physics: Physics,
+    pub key_to_delete: EntityKey,
 }
 
 impl World {
@@ -108,9 +109,9 @@ impl World {
         // entity.kind = EntityKind::Static;
         entity.position = point![0.0, -128.0];
         entity.mass = 1.0;
-        entity.force += vector![0.0, 1024.0];
-        let key = physics.entities.insert(entity);
-        entity_keys.push(key);
+        entity.force += vector![0.0, 128.0];
+        let key_to_delete = physics.entities.insert(entity);
+        entity_keys.push(key_to_delete);
 
         for window in entity_keys.windows(2) {
             let &[above, below] = window else {
@@ -120,7 +121,10 @@ impl World {
             physics.add_constraint(above, below, 16.0, Ordering::Greater, 1);
         }
 
-        Self { physics }
+        Self {
+            physics,
+            key_to_delete,
+        }
     }
 
     pub fn update(&mut self) {
@@ -139,6 +143,9 @@ impl World {
         match input {
             KeyCode::R => {
                 *self = World::new();
+            }
+            KeyCode::Space => {
+                self.physics.remove_entity(self.key_to_delete);
             }
             _ => (),
         }
