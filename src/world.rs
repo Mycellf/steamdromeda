@@ -90,20 +90,20 @@ impl World {
 
         entity.tiles.shrink_to_fit();
 
-        entity.kind = EntityKind::Static;
-        entity.position = point![0.0, 96.0];
-        physics.entities.insert(entity.clone());
+        // entity.kind = EntityKind::Static;
+        // entity.position = point![0.0, 96.0];
+        // physics.entities.insert(entity.clone());
 
         entity.kind = EntityKind::Dynamic;
-        for i in 0..10 {
+        for i in 0..1 {
             entity.position = point![0.0, 64.0 - i as f64 * 16.0];
             physics.entities.insert(entity.clone());
         }
 
-        // entity.kind = EntityKind::Static;
-        entity.position = point![0.0, -128.0];
-        entity.mass = 1.0;
-        entity.force += vector![0.0, 128.0];
+        entity.kind = EntityKind::Static;
+        entity.position = point![0.0, 0.0];
+        // entity.mass = 1.0;
+        // entity.force += vector![0.0, 128.0];
         let key_to_delete = physics.entities.insert(entity);
 
         Self {

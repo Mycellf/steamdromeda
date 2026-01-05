@@ -80,7 +80,7 @@ impl Physics {
         self.update_chunk_occupants(None);
     }
 
-    pub fn update_entity_collisions(&mut self, axis: usize) {
+    pub fn update_collision_constraints(&mut self, axis: usize) {
         let mut scratch_space =
             SecondaryMap::<EntityKey, ()>::with_capacity(self.entities.capacity());
 
@@ -92,6 +92,10 @@ impl Physics {
         }
 
         for (self_key, entity) in &self.entities {
+            if entity.kind == EntityKind::Static {
+                continue;
+            }
+
             let swept_volume = entity.predicted_swept_volume(axis, ENTITY_COLLISION_CHECK_PADDING);
 
             for chunk_index in swept_volume
@@ -108,14 +112,16 @@ impl Physics {
                 );
             }
 
+            scratch_space.remove(self_key);
+
             let mut collision_constraints = self
                 .collision_constraints
                 .get(self_key)
                 .map(|constraint_sets| &constraint_sets[axis]);
 
             for (other_key, _) in scratch_space.drain() {
-                if !collision_constraints.is_none_or(|collision_constraints| {
-                    collision_constraints
+                if collision_constraints.is_none_or(|collision_constraints| {
+                    !collision_constraints
                         .keep_less
                         .iter()
                         .any(|&Constraint { target, .. }| target == other_key)
@@ -140,8 +146,8 @@ impl Physics {
                     }
                 }
 
-                if !collision_constraints.is_none_or(|collision_constraints| {
-                    collision_constraints
+                if collision_constraints.is_none_or(|collision_constraints| {
+                    !collision_constraints
                         .keep_greater
                         .iter()
                         .any(|&Constraint { target, .. }| target == other_key)
@@ -267,7 +273,7 @@ impl Physics {
     pub fn step_axis(&mut self, axis: usize) {
         self.update_chunk_occupants(Some(axis));
 
-        self.update_entity_collisions(axis);
+        self.update_collision_constraints(axis);
         self.update_groups(axis);
 
         for (_, entity) in &mut self.entities {
@@ -433,34 +439,14 @@ impl Physics {
         direction: Ordering,
         axis: usize,
     ) {
-        let constraint = Constraint { target, offset };
-        let inverse = constraint.inverse(source);
-
-        if !self.user_constraints.contains_key(source) {
-            self.user_constraints
-                .insert(source, [const { ConstraintSet::new() }; 2]);
-        }
-
-        if !self.user_constraints.contains_key(target) {
-            self.user_constraints
-                .insert(target, [const { ConstraintSet::new() }; 2]);
-        }
-
-        if direction.is_ge() {
-            self.user_constraints[source][axis]
-                .keep_greater
-                .push(constraint);
-            self.user_constraints[target][axis].keep_less.push(inverse);
-        }
-
-        if direction.is_le() {
-            self.user_constraints[source][axis]
-                .keep_less
-                .push(constraint);
-            self.user_constraints[target][axis]
-                .keep_greater
-                .push(inverse);
-        }
+        add_constraint(
+            &mut self.user_constraints,
+            source,
+            target,
+            offset,
+            direction,
+            axis,
+        );
     }
 
     pub fn remove_constraints(
@@ -470,43 +456,7 @@ impl Physics {
         direction: Ordering,
         axis: usize,
     ) -> Option<usize> {
-        let mut num_removed = 0;
-
-        let mut check = |constraint: &Constraint, target: EntityKey| {
-            let keep = constraint.target != target;
-
-            if !keep {
-                num_removed += 1;
-            }
-
-            keep
-        };
-
-        let Some([source_constraints, target_constraints]) =
-            self.user_constraints.get_disjoint_mut([source, target])
-        else {
-            return None;
-        };
-
-        if direction.is_ge() {
-            source_constraints[axis]
-                .keep_greater
-                .retain(|constraint| check(constraint, target));
-            target_constraints[axis]
-                .keep_less
-                .retain(|constraint| check(constraint, source));
-        }
-
-        if direction.is_le() {
-            source_constraints[axis]
-                .keep_less
-                .retain(|constraint| check(constraint, target));
-            target_constraints[axis]
-                .keep_greater
-                .retain(|constraint| check(constraint, source));
-        }
-
-        Some(num_removed)
+        remove_constraints(&mut self.user_constraints, source, target, direction, axis)
     }
 
     pub fn remove_entity(&mut self, key: EntityKey) -> Option<Entity> {
@@ -715,7 +665,7 @@ impl Entity {
         }
 
         let mut other_bounds_in_self = self.world_bounding_box_to_local(other.world_bounding_box());
-        other_bounds_in_self.max[1 - axis] = self.local_bounding_box().max[1 - axis];
+        other_bounds_in_self.max[axis] = self.local_bounding_box().max[axis];
         let mut other_bounds_in_self = other_bounds_in_self
             .into_tiles_inclusive(TILE_SIZE_PIXELS)
             .intersection(&self.tiles.bounds())?;
@@ -761,7 +711,7 @@ impl Entity {
         other_bounds: TileRect,
     ) -> Option<Real> {
         self_bounds_start.origin[axis] =
-            self_bounds_start.origin[axis].min(self.tiles.bounds().max_x());
+            self_bounds_start.origin[axis].min(self.tiles.bounds().max_corner()[axis] - 1);
 
         let other_width = other_bounds.size[1 - axis];
         let self_width = self_bounds_start.size[1 - axis];
@@ -794,12 +744,18 @@ impl Entity {
                         other_index,
                     );
 
-                    if column_result.is_none_or(|column_result| result > column_result) {
-                        column_result = Some(result);
+                    if let Some(result) = result {
+                        if column_result.is_none_or(|column_result| result > column_result) {
+                            column_result = Some(result);
+                        }
                     }
 
                     self_index[1 - axis] += 1;
                 }
+            }
+
+            if column_result.is_some() {
+                return column_result;
             }
 
             self_bounds_start.origin[axis] -= 1;
@@ -1259,11 +1215,11 @@ impl TileCollider {
 
         for self_rect in &self.bounding_boxes {
             for other_rect in &other.bounding_boxes {
-                let other_rect = other_rect.translate(-offset);
+                let translated_other_rect = other_rect.translate(offset);
 
-                if self_rect.max[1 - axis] > other_rect.min[1 - axis]
-                    && other_rect.max[1 - axis] > self_rect.min[1 - axis]
-                    && other_rect.max[axis] > self_rect.min[axis]
+                if self_rect.max[1 - axis] > translated_other_rect.min[1 - axis]
+                    && translated_other_rect.max[1 - axis] > self_rect.min[1 - axis]
+                    && translated_other_rect.max[axis] > self_rect.min[axis]
                 {
                     let offset = self_rect.max[axis] - other_rect.min[axis];
                     if result.is_none_or(|result| offset > result) {
