@@ -15,6 +15,9 @@ use crate::UPDATE_DT;
 
 pub type Real = f64;
 
+/// NOTE: Perhaps surface to user as a "physics quality" setting?
+pub const SOLVER_ITERATIONS_PER_STEP: usize = 10;
+
 pub const PIXELS_PER_METER: Real = TILE_SIZE_PIXELS;
 
 pub const TILE_SIZE_PIXELS: Real = 8.0;
@@ -295,7 +298,9 @@ impl Physics {
         }
 
         for strength in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] {
-            self.iterate_axis(axis, strength);
+            for _ in 0..SOLVER_ITERATIONS_PER_STEP {
+                self.iterate_axis(axis, strength);
+            }
         }
 
         for (_, entity) in &mut self.entities {
