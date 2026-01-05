@@ -32,7 +32,8 @@ pub struct Physics {
 
     /// TODO: Keep this from using too much memory when objects get very far apart
     chunks: TileGrid<Chunk>,
-    constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+    user_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+    collision_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
     groups: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
 
     pub tiles: TileKindSet,
@@ -44,7 +45,8 @@ impl Physics {
             entities: SlotMap::default(),
 
             chunks: TileGrid::default(),
-            constraints: SecondaryMap::default(),
+            user_constraints: SecondaryMap::default(),
+            collision_constraints: SecondaryMap::default(),
             groups: SecondaryMap::default(),
 
             tiles: TileKindSet::default(),
@@ -76,7 +78,11 @@ impl Physics {
         let mut scratch_space =
             SecondaryMap::<EntityKey, f64>::with_capacity(self.entities.capacity());
 
-        for (key, constraint_sets) in &self.constraints {
+        for (key, constraint_sets) in self
+            .user_constraints
+            .iter()
+            .chain(&self.collision_constraints)
+        {
             if !self.groups.contains_key(key) {
                 self.groups.insert(key, Default::default());
             }
@@ -94,7 +100,11 @@ impl Physics {
                 } else {
                     scratch_space.insert(next.target, next.offset);
 
-                    for &(mut constraint) in &self.constraints[next.target][axis].keep_greater {
+                    for &(mut constraint) in self.user_constraints[next.target][axis]
+                        .keep_greater
+                        .iter()
+                        .chain(&self.collision_constraints[next.target][axis].keep_greater)
+                    {
                         if constraint.target == key {
                             continue;
                         }
@@ -122,7 +132,11 @@ impl Physics {
                 } else {
                     scratch_space.insert(next.target, next.offset);
 
-                    for &(mut constraint) in &self.constraints[next.target][axis].keep_less {
+                    for &(mut constraint) in self.user_constraints[next.target][axis]
+                        .keep_less
+                        .iter()
+                        .chain(&self.collision_constraints[next.target][axis].keep_less)
+                    {
                         if constraint.target == key {
                             continue;
                         }
@@ -314,24 +328,30 @@ impl Physics {
         let constraint = Constraint { target, offset };
         let inverse = constraint.inverse(source);
 
-        if !self.constraints.contains_key(source) {
-            self.constraints
+        if !self.user_constraints.contains_key(source) {
+            self.user_constraints
                 .insert(source, [const { ConstraintSet::new() }; 2]);
         }
 
-        if !self.constraints.contains_key(target) {
-            self.constraints
+        if !self.user_constraints.contains_key(target) {
+            self.user_constraints
                 .insert(target, [const { ConstraintSet::new() }; 2]);
         }
 
         if direction.is_ge() {
-            self.constraints[source][axis].keep_greater.push(constraint);
-            self.constraints[target][axis].keep_less.push(inverse);
+            self.user_constraints[source][axis]
+                .keep_greater
+                .push(constraint);
+            self.user_constraints[target][axis].keep_less.push(inverse);
         }
 
         if direction.is_le() {
-            self.constraints[source][axis].keep_less.push(constraint);
-            self.constraints[target][axis].keep_greater.push(inverse);
+            self.user_constraints[source][axis]
+                .keep_less
+                .push(constraint);
+            self.user_constraints[target][axis]
+                .keep_greater
+                .push(inverse);
         }
     }
 
@@ -355,7 +375,7 @@ impl Physics {
         };
 
         let Some([source_constraints, target_constraints]) =
-            self.constraints.get_disjoint_mut([source, target])
+            self.user_constraints.get_disjoint_mut([source, target])
         else {
             return None;
         };
@@ -387,7 +407,7 @@ impl Physics {
         }
 
         for axis in [0, 1] {
-            let constraint_set = &self.constraints[key][axis];
+            let constraint_set = &self.user_constraints[key][axis];
             let constraints = constraint_set
                 .keep_less
                 .iter()
