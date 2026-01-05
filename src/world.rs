@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point, vector};
 
@@ -67,7 +69,7 @@ impl World {
             (point![0, 0], hull, TileDirection::Default),
             (point![1, 0], hull, TileDirection::Default),
             (point![1, 1], hull, TileDirection::Default),
-            // (point![3, 1], hull, TileDirection::Default),
+            (point![3, 1], hull, TileDirection::Default),
             (point![2, 0], big_hull, TileDirection::CounterClockwise),
             (point![0, 1], straight_pipe, TileDirection::Default),
             (point![-1, 1], straight_pipe, TileDirection::Default),
@@ -118,7 +120,9 @@ impl World {
     }
 
     pub fn update(&mut self) {
+        let start = Instant::now();
         self.physics.step();
+        println!("{:?}", start.elapsed());
     }
 
     pub fn draw(&mut self) {
