@@ -92,27 +92,27 @@ impl World {
         entity.tiles.shrink_to_fit();
 
         entity.kind = EntityKind::Static;
-        entity.position = point![0.0, 96.0];
+        entity.position = point![-16.0, 96.0];
         physics.entities.insert(entity.clone());
 
         entity.kind = EntityKind::Dynamic;
-        for i in 0..50 {
+        for i in 0..10 {
             entity.position = point![-36.0, 64.0 - i as f64 * 16.0];
             physics.entities.insert(entity.clone());
         }
 
-        for i in 0..50 {
+        for i in 0..10 {
             entity.position = point![36.0, 64.0 - i as f64 * 16.0];
             physics.entities.insert(entity.clone());
         }
 
-        // entity.position = point![-128.0, 0.0];
-        // entity.velocity = vector![16.0, 16.0];
-        // physics.entities.insert(entity.clone());
+        entity.position = point![-128.0, 0.0];
+        entity.velocity = vector![16.0, 16.0];
+        physics.entities.insert(entity.clone());
 
-        entity.position = point![0.0, -1024.0];
+        entity.position = point![0.0, -96.0];
         entity.velocity = vector![0.0, 0.0];
-        entity.force += vector![0.0, 1024.0];
+        entity.force += vector![0.0, 256.0];
         let key_to_delete = physics.entities.insert(entity);
 
         Self {

@@ -24,9 +24,9 @@ pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8];
 
 pub const ENTITY_COLLISION_CHECK_PADDING: Real = TILE_SIZE_PIXELS * 24.0;
-/// Increasing this results in objects being able to intersect with each other slightly more before
-/// a constraint is generated
-pub const TILE_COLLISION_EPSILON: Real = 1.0;
+
+pub const PARALLEL_TILE_COLLISION_EPSILON: Real = 0.1;
+pub const PERPENDICULAR_TILE_COLLISION_EPSILON: Real = 0.1;
 /// Increasing this results in objects being held at a certain distance from each other
 pub const COLLISION_INTERSECTION_EPSILON: Real = 0.0;
 
@@ -1229,11 +1229,12 @@ impl TileCollider {
 
         for self_rect in &self.bounding_boxes {
             for other_rect in &other.bounding_boxes {
-                if self_rect.max[1 - axis] - TILE_COLLISION_EPSILON
+                if self_rect.max[1 - axis] - PERPENDICULAR_TILE_COLLISION_EPSILON
                     > other_rect.min[1 - axis] + offset[1 - axis]
-                    && other_rect.max[1 - axis] + offset[1 - axis] - TILE_COLLISION_EPSILON
+                    && other_rect.max[1 - axis] + offset[1 - axis]
+                        - PERPENDICULAR_TILE_COLLISION_EPSILON
                         > self_rect.min[1 - axis]
-                    && other_rect.max[axis] + offset[axis] - TILE_COLLISION_EPSILON
+                    && other_rect.max[axis] + offset[axis] - PARALLEL_TILE_COLLISION_EPSILON
                         > self_rect.min[axis]
                 {
                     let offset = self_rect.max[axis] - other_rect.min[axis];
