@@ -15,7 +15,7 @@ use crate::{physics::Real, world::World};
 
 pub const START_IN_FULLSCREEN: bool = true;
 pub const MAX_UPDATES_PER_TICK: usize = 4;
-pub const UPDATES_PER_SECOND: usize = 60;
+pub const UPDATES_PER_SECOND: usize = 30;
 pub const UPDATE_DT: Real = 1.0 / UPDATES_PER_SECOND as f64;
 pub const SCREEN_HEIGHT: f32 = 256.0;
 
