@@ -25,7 +25,7 @@ pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8];
 
 pub const ENTITY_COLLISION_CHECK_PADDING: Real = TILE_SIZE_PIXELS * 24.0;
 
-pub const PARALLEL_TILE_COLLISION_EPSILON: Real = 0.1;
+pub const PARALLEL_TILE_COLLISION_EPSILON: Real = 1.0;
 pub const PERPENDICULAR_TILE_COLLISION_EPSILON: Real = 0.1;
 /// Increasing this results in objects being held at a certain distance from each other
 pub const COLLISION_INTERSECTION_EPSILON: Real = 0.0;
@@ -199,6 +199,11 @@ impl Physics {
                 .collect::<Vec<_>>();
 
             while let Some(next) = to_visit.pop() {
+                if next.offset > 1e3 {
+                    scratch_space.remove(next.target);
+                    continue;
+                }
+
                 if let Some(previous) = scratch_space.get_mut(next.target) {
                     if next.offset > *previous {
                         *previous = next.offset;
@@ -247,6 +252,11 @@ impl Physics {
                 .collect::<Vec<_>>();
 
             while let Some(next) = to_visit.pop() {
+                if next.offset > 1e3 {
+                    scratch_space.remove(next.target);
+                    continue;
+                }
+
                 if let Some(previous) = scratch_space.get_mut(next.target) {
                     if next.offset < *previous {
                         *previous = next.offset;
@@ -1234,8 +1244,8 @@ impl TileCollider {
                     && other_rect.max[1 - axis] + offset[1 - axis]
                         - PERPENDICULAR_TILE_COLLISION_EPSILON
                         > self_rect.min[1 - axis]
-                    && other_rect.max[axis] + offset[axis] - PARALLEL_TILE_COLLISION_EPSILON
-                        > self_rect.min[axis]
+                    && other_rect.min[axis] + offset[axis] + PARALLEL_TILE_COLLISION_EPSILON
+                        > self_rect.max[axis]
                 {
                     let offset = self_rect.max[axis] - other_rect.min[axis];
                     if result.is_none_or(|result| offset > result) {

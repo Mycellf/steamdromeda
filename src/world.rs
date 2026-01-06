@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point, vector};
 
@@ -8,7 +10,8 @@ use crate::physics::{
 
 pub struct World {
     pub physics: Physics,
-    pub key_to_delete: EntityKey,
+    pub key_a: EntityKey,
+    pub key_b: EntityKey,
     pub paused: bool,
 }
 
@@ -110,14 +113,21 @@ impl World {
         entity.velocity = vector![16.0, 16.0];
         physics.entities.insert(entity.clone());
 
-        entity.position = point![0.0, -96.0];
+        entity.position = point![-68.0, -128.0];
         entity.velocity = vector![0.0, 0.0];
-        entity.force += vector![0.0, 256.0];
-        let key_to_delete = physics.entities.insert(entity);
+        let key_a = physics.entities.insert(entity.clone());
+
+        entity.position = point![0.0, -128.0];
+        entity.velocity = vector![0.0, 0.0];
+        entity.force = vector![0.0, 512.0];
+        let key_b = physics.entities.insert(entity);
+
+        physics.add_constraint(key_a, key_b, 0.0, Ordering::Equal, 1);
 
         Self {
             physics,
-            key_to_delete,
+            key_a,
+            key_b,
             paused: false,
         }
     }
@@ -144,7 +154,8 @@ impl World {
                 *self = World::new();
             }
             KeyCode::Space => {
-                self.physics.remove_entity(self.key_to_delete);
+                self.physics.remove_entity(self.key_a);
+                self.physics.remove_entity(self.key_b);
             }
             KeyCode::P => {
                 self.paused ^= true;
