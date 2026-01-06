@@ -177,6 +177,7 @@ impl Physics {
         }
     }
 
+    /// TODO: This doesn't work right with irregularly shaped objects
     pub fn update_groups(&mut self, axis: usize) {
         let mut scratch_space =
             SecondaryMap::<EntityKey, f64>::with_capacity(self.entities.capacity());
