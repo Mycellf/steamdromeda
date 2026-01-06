@@ -177,123 +177,90 @@ impl Physics {
         }
     }
 
-    /// TODO: This doesn't work right with irregularly shaped objects
     pub fn update_groups(&mut self, axis: usize) {
+        #[derive(Clone, Copy, Debug)]
+        enum VisitedState {
+            Searching,
+            Finished,
+        }
+
+        let mut visited =
+            SecondaryMap::<EntityKey, VisitedState>::with_capacity(self.entities.capacity());
+
         let mut scratch_space =
             SecondaryMap::<EntityKey, f64>::with_capacity(self.entities.capacity());
 
-        for key in self.entities.keys() {
-            if !self.groups.contains_key(key) {
-                self.groups.insert(key, Default::default());
-            }
+        let mut stack = self.entities.keys().collect::<Vec<_>>();
 
-            let group = &mut self.groups[key][axis];
+        while let Some(&next_key) = stack.last() {
+            match visited.get(next_key) {
+                None => {
+                    for Constraint { target, .. } in list_constraints(
+                        [&self.user_constraints, &self.collision_constraints],
+                        next_key,
+                        axis,
+                        |constraint_sets| &constraint_sets.keep_greater,
+                    ) {
+                        if !visited.contains_key(target) {
+                            stack.push(target);
+                        }
+                    }
 
-            // Check keep_greater constraints
-            let mut to_visit = self
-                .user_constraints
-                .get(key)
-                .into_iter()
-                .chain(self.collision_constraints.get(key))
-                .flat_map(|constraint_sets| &constraint_sets[axis].keep_greater)
-                .copied()
-                .collect::<Vec<_>>();
-
-            while let Some(next) = to_visit.pop() {
-                if next.offset > 1e3 {
-                    scratch_space.remove(next.target);
-                    continue;
+                    visited.insert(next_key, VisitedState::Searching);
                 }
+                Some(VisitedState::Searching) => {
+                    assert!(scratch_space.is_empty());
 
-                if let Some(previous) = scratch_space.get_mut(next.target) {
-                    if next.offset > *previous {
-                        *previous = next.offset;
+                    let mut insert = |constraint: Constraint| {
+                        if let Some(old_offset) = scratch_space.get_mut(constraint.target) {
+                            *old_offset = old_offset.max(constraint.offset);
+                        } else {
+                            scratch_space.insert(constraint.target, constraint.offset);
+                        }
+                    };
+
+                    for constraint in list_constraints(
+                        [&self.user_constraints, &self.collision_constraints],
+                        next_key,
+                        axis,
+                        |constraint_sets| &constraint_sets.keep_greater,
+                    ) {
+                        insert(constraint);
+
+                        for mut indirect_constraint in list_constraints(
+                            [&self.groups],
+                            constraint.target,
+                            axis,
+                            |constraint_sets| &constraint_sets.keep_greater,
+                        ) {
+                            if indirect_constraint.target == next_key {
+                                continue;
+                            }
+
+                            indirect_constraint.offset += constraint.offset;
+                            insert(indirect_constraint);
+                        }
+                    }
+
+                    if let Some(groups) = self.groups.get_mut(next_key) {
+                        groups[axis].keep_greater.clear();
                     } else {
-                        continue;
-                    }
-                } else {
-                    scratch_space.insert(next.target, next.offset);
-                }
-
-                if self.entities[next.target].kind == EntityKind::Static {
-                    continue;
-                }
-
-                for &(mut constraint) in self
-                    .user_constraints
-                    .get(next.target)
-                    .into_iter()
-                    .chain(self.collision_constraints.get(next.target))
-                    .flat_map(|constraint_sets| &constraint_sets[axis].keep_greater)
-                {
-                    if constraint.target == key {
-                        continue;
+                        self.groups
+                            .insert(next_key, [const { ConstraintSet::new() }; 2]);
                     }
 
-                    constraint.offset += next.offset;
-                    to_visit.push(constraint);
+                    self.groups[next_key][axis].keep_greater.extend(
+                        scratch_space
+                            .drain()
+                            .map(|(target, offset)| Constraint { target, offset }),
+                    );
+
+                    visited[next_key] = VisitedState::Finished;
+                }
+                Some(VisitedState::Finished) => {
+                    stack.pop();
                 }
             }
-
-            group.keep_greater.clear();
-            group.keep_greater.extend(
-                scratch_space
-                    .drain()
-                    .map(|(target, offset)| Constraint { target, offset }),
-            );
-
-            // Check keep_less constraints
-            let mut to_visit = self
-                .user_constraints
-                .get(key)
-                .into_iter()
-                .chain(self.collision_constraints.get(key))
-                .flat_map(|constraint_sets| &constraint_sets[axis].keep_less)
-                .copied()
-                .collect::<Vec<_>>();
-
-            while let Some(next) = to_visit.pop() {
-                if next.offset > 1e3 {
-                    scratch_space.remove(next.target);
-                    continue;
-                }
-
-                if let Some(previous) = scratch_space.get_mut(next.target) {
-                    if next.offset < *previous {
-                        *previous = next.offset;
-                    } else {
-                        continue;
-                    }
-                } else {
-                    scratch_space.insert(next.target, next.offset);
-                }
-
-                if self.entities[next.target].kind == EntityKind::Static {
-                    continue;
-                }
-
-                for &(mut constraint) in self
-                    .user_constraints
-                    .get(next.target)
-                    .into_iter()
-                    .chain(self.collision_constraints.get(next.target))
-                    .flat_map(|constraint_sets| &constraint_sets[axis].keep_less)
-                {
-                    if constraint.target == key {
-                        continue;
-                    }
-
-                    constraint.offset += next.offset;
-                    to_visit.push(constraint);
-                }
-            }
-
-            group.keep_less.clear();
-            group.keep_less.extend(
-                scratch_space
-                    .drain()
-                    .map(|(target, offset)| Constraint { target, offset }),
-            );
         }
     }
 
@@ -503,6 +470,19 @@ impl Physics {
 
         Some(self.entities.remove(key).unwrap())
     }
+}
+
+pub fn list_constraints<const N: usize>(
+    constraints: [&SecondaryMap<EntityKey, [ConstraintSet; 2]>; N],
+    key: EntityKey,
+    axis: usize,
+    mut side: impl FnMut(&ConstraintSet) -> &Vec<Constraint>,
+) -> impl Iterator<Item = Constraint> {
+    constraints
+        .into_iter()
+        .filter_map(move |constraints| constraints.get(key))
+        .flat_map(move |constraint_sets| side(&constraint_sets[axis]))
+        .copied()
 }
 
 pub fn add_constraint(
