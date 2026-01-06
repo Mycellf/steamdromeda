@@ -179,6 +179,27 @@ impl Physics {
     }
 
     pub fn update_indirect_constraints(&mut self, axis: usize) {
+        self.update_indirect_constraints_keep_greater(axis);
+
+        let mut scratch_space = Vec::new();
+
+        for key in self.entities.keys() {
+            scratch_space.extend(list_constraints(
+                [&self.indirect_constraints],
+                key,
+                axis,
+                |constraint_sets| &constraint_sets.keep_greater,
+            ));
+
+            for constraint in scratch_space.drain(..) {
+                self.indirect_constraints[constraint.target][axis]
+                    .keep_less
+                    .push(constraint.inverse(key));
+            }
+        }
+    }
+
+    fn update_indirect_constraints_keep_greater(&mut self, axis: usize) {
         #[derive(Clone, Copy, Debug)]
         enum VisitedState {
             Searching,
@@ -245,6 +266,7 @@ impl Physics {
 
                     if let Some(constraints) = self.indirect_constraints.get_mut(next_key) {
                         constraints[axis].keep_greater.clear();
+                        constraints[axis].keep_less.clear();
                     } else {
                         self.indirect_constraints
                             .insert(next_key, [const { ConstraintSet::new() }; 2]);
@@ -324,7 +346,7 @@ impl Physics {
 
     #[must_use]
     fn check_constraint_less(
-        entities: &mut SlotMap<EntityKey, Entity>,
+        entities: &SlotMap<EntityKey, Entity>,
         source: EntityKey,
         constraint: Constraint,
         axis: usize,
