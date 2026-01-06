@@ -38,7 +38,7 @@ pub struct Physics {
     chunks: TileGrid<Chunk>,
     user_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
     collision_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
-    groups: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+    indirect_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
 
     pub tiles: TileKindSet,
 }
@@ -51,7 +51,7 @@ impl Physics {
             chunks: TileGrid::default(),
             user_constraints: SecondaryMap::default(),
             collision_constraints: SecondaryMap::default(),
-            groups: SecondaryMap::default(),
+            indirect_constraints: SecondaryMap::default(),
 
             tiles: TileKindSet::default(),
         }
@@ -64,7 +64,8 @@ impl Physics {
             }
         }
 
-        self.groups.retain(|key, _| self.entities.contains_key(key));
+        self.indirect_constraints
+            .retain(|key, _| self.entities.contains_key(key));
         self.user_constraints
             .retain(|key, _| self.entities.contains_key(key));
         self.collision_constraints
@@ -177,7 +178,7 @@ impl Physics {
         }
     }
 
-    pub fn update_groups(&mut self, axis: usize) {
+    pub fn update_indirect_constraints(&mut self, axis: usize) {
         #[derive(Clone, Copy, Debug)]
         enum VisitedState {
             Searching,
@@ -228,7 +229,7 @@ impl Physics {
                         insert(constraint);
 
                         for mut indirect_constraint in list_constraints(
-                            [&self.groups],
+                            [&self.indirect_constraints],
                             constraint.target,
                             axis,
                             |constraint_sets| &constraint_sets.keep_greater,
@@ -242,18 +243,20 @@ impl Physics {
                         }
                     }
 
-                    if let Some(groups) = self.groups.get_mut(next_key) {
-                        groups[axis].keep_greater.clear();
+                    if let Some(constraints) = self.indirect_constraints.get_mut(next_key) {
+                        constraints[axis].keep_greater.clear();
                     } else {
-                        self.groups
+                        self.indirect_constraints
                             .insert(next_key, [const { ConstraintSet::new() }; 2]);
                     }
 
-                    self.groups[next_key][axis].keep_greater.extend(
-                        scratch_space
-                            .drain()
-                            .map(|(target, offset)| Constraint { target, offset }),
-                    );
+                    self.indirect_constraints[next_key][axis]
+                        .keep_greater
+                        .extend(
+                            scratch_space
+                                .drain()
+                                .map(|(target, offset)| Constraint { target, offset }),
+                        );
 
                     visited[next_key] = VisitedState::Finished;
                 }
@@ -268,7 +271,7 @@ impl Physics {
         self.update_chunk_occupants(Some(axis));
 
         self.update_collision_constraints(axis);
-        self.update_groups(axis);
+        self.update_indirect_constraints(axis);
 
         for (_, entity) in &mut self.entities {
             entity.next_position = entity.position;
@@ -288,7 +291,7 @@ impl Physics {
     }
 
     pub fn iterate_axis(&mut self, axis: usize) {
-        for (positive_side_key, constraint_sets) in &self.groups {
+        for (positive_side_key, constraint_sets) in &self.indirect_constraints {
             let constraint_set = &constraint_sets[axis];
 
             for &constraint in &constraint_set.keep_greater {
