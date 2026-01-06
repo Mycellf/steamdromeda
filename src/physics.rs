@@ -382,9 +382,7 @@ impl Physics {
         let negative_side = &entities[negative_side_key];
         let positive_side = &entities[positive_side_key];
 
-        let next_offset = positive_side.next_position[axis]
-            - negative_side.next_position[axis]
-            - COLLISION_INTERSECTION_EPSILON;
+        let next_offset = positive_side.next_position[axis] - negative_side.next_position[axis];
 
         if next_offset >= minimum_offset {
             return None;
@@ -1247,7 +1245,8 @@ impl TileCollider {
                     && other_rect.min[axis] + offset[axis] + PARALLEL_TILE_COLLISION_EPSILON
                         > self_rect.max[axis]
                 {
-                    let offset = self_rect.max[axis] - other_rect.min[axis];
+                    let offset =
+                        self_rect.max[axis] - other_rect.min[axis] + COLLISION_INTERSECTION_EPSILON;
                     if result.is_none_or(|result| offset > result) {
                         result = Some(offset);
                     }
