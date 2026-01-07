@@ -97,15 +97,17 @@ impl Physics {
             }
         }
 
-        for (source, constraint_sets) in &self.indirect_constraints {
-            let constraint_set = &constraint_sets[axis];
+        self.update_constraint_velocity(axis);
 
-            Self::check_constraints_greater(
-                &mut self.entities,
-                axis,
-                source,
-                &constraint_set.keep_greater,
-            );
+        for (source, constraint_sets) in &self.indirect_constraints {
+            for &constraint in &constraint_sets[axis].keep_greater {
+                Self::solve_greater_than_constraint_position(
+                    &mut self.entities,
+                    axis,
+                    source,
+                    constraint,
+                );
+            }
         }
 
         for (_, entity) in &mut self.entities {
@@ -115,44 +117,164 @@ impl Physics {
         }
     }
 
-    fn check_constraints_greater(
-        entities: &mut SlotMap<EntityKey, Entity>,
-        axis: usize,
-        source: EntityKey,
-        constraints: &[Constraint],
-    ) {
-        let source_entity = &entities[source];
+    fn update_constraint_velocity(&mut self, axis: usize) {
+        #[derive(Clone, Copy, Default, Debug)]
+        struct IndirectMomentum {
+            total_mass: Real,
+            total_momentum: Real,
+            visited: VisitedState,
+        }
 
-        let mut total_mass = source_entity.mass;
-        let mut total_momentum = source_entity.mass * source_entity.velocity[axis];
+        #[derive(Clone, Copy, Default, Debug)]
+        enum VisitedState {
+            #[default]
+            Searching,
+            Finishd,
+        }
 
-        for &Constraint { target, offset } in constraints {
-            let target_entity = &entities[target];
+        fn get_momentum_info(
+            entities: &SlotMap<EntityKey, Entity>,
+            axis: usize,
+            collision_constraints: &SecondaryMap<EntityKey, ConstraintSet>,
+            stack: &mut Vec<EntityKey>,
+            mut side: impl FnMut(&ConstraintSet) -> &[Constraint],
+        ) -> SecondaryMap<EntityKey, IndirectMomentum> {
+            stack.clear();
+            stack.extend(collision_constraints.keys());
 
-            if source_entity.next_position[axis] - target_entity.next_position[axis] < offset {
-                total_mass += target_entity.mass;
-                total_momentum += target_entity.mass * target_entity.velocity[axis];
+            let mut indirect_momentum =
+                SecondaryMap::<EntityKey, IndirectMomentum>::with_capacity(entities.capacity());
+            while let Some(&key) = stack.last() {
+                match indirect_momentum.get_mut(key) {
+                    None => {
+                        indirect_momentum.insert(key, IndirectMomentum::default());
+
+                        for &Constraint { target, .. } in side(&collision_constraints[key]) {
+                            if !indirect_momentum.contains_key(target) {
+                                stack.push(target);
+                            }
+                        }
+                    }
+                    Some(
+                        &mut mut momentum_info @ IndirectMomentum {
+                            visited: VisitedState::Searching,
+                            ..
+                        },
+                    ) => {
+                        if entities[key].kind != EntityKind::Static {
+                            for &Constraint { target, .. } in side(&collision_constraints[key]) {
+                                if let Some(
+                                    target_momentum @ IndirectMomentum {
+                                        visited: VisitedState::Finishd,
+                                        ..
+                                    },
+                                ) = indirect_momentum.get(target)
+                                {
+                                    let target_entity = &entities[target];
+
+                                    momentum_info.total_mass +=
+                                        target_momentum.total_mass + target_entity.mass;
+                                    momentum_info.total_momentum += target_momentum.total_momentum
+                                        + target_entity.velocity[axis] * target_entity.mass;
+                                }
+                            }
+                        }
+
+                        momentum_info.visited = VisitedState::Finishd;
+
+                        indirect_momentum[key] = momentum_info;
+                        stack.pop();
+                    }
+                    Some(IndirectMomentum {
+                        visited: VisitedState::Finishd,
+                        ..
+                    }) => {
+                        stack.pop();
+                    }
+                }
+            }
+            indirect_momentum
+        }
+
+        let collision_constraints = self.active_collisions(axis);
+
+        let mut stack = Vec::new();
+
+        let indirect_momentum_below = get_momentum_info(
+            &self.entities,
+            axis,
+            &collision_constraints,
+            &mut stack,
+            |constraint_set| &constraint_set.keep_greater,
+        );
+        let indirect_momentum_above = get_momentum_info(
+            &self.entities,
+            axis,
+            &collision_constraints,
+            &mut stack,
+            |constraint_set| &constraint_set.keep_less,
+        );
+
+        for (key, entity) in &mut self.entities {
+            let Some(&below) = indirect_momentum_below.get(key) else {
+                continue;
+            };
+            let above = indirect_momentum_above[key];
+
+            let total_mass = entity.mass + below.total_mass + above.total_mass;
+
+            if total_mass.is_finite() {
+                let total_momentum = entity.velocity[axis] * entity.mass
+                    + below.total_momentum
+                    + above.total_momentum;
+
+                entity.velocity[axis] = total_momentum / total_mass;
+            } else {
+                entity.velocity[axis] = 0.0;
+            }
+        }
+    }
+
+    pub fn active_collisions(&self, axis: usize) -> SecondaryMap<EntityKey, ConstraintSet> {
+        let mut collision_constraints =
+            SecondaryMap::<EntityKey, ConstraintSet>::with_capacity(self.entities.capacity());
+
+        for key in self.entities.keys() {
+            let keep_greater = list_constraints(
+                [&self.user_constraints, &self.collision_constraints],
+                key,
+                axis,
+                |constraint_set| &constraint_set.keep_greater,
+            );
+            let keep_less = list_constraints(
+                [&self.user_constraints, &self.collision_constraints],
+                key,
+                axis,
+                |constraint_set| &constraint_set.keep_less,
+            );
+            let entity = &self.entities[key];
+
+            let constraint_set = ConstraintSet {
+                keep_greater: keep_greater
+                    .filter(|&Constraint { target, offset }| {
+                        entity.next_position[axis] - self.entities[target].next_position[axis]
+                            < offset
+                    })
+                    .collect(),
+                keep_less: keep_less
+                    .filter(|&Constraint { target, offset }| {
+                        entity.next_position[axis] - self.entities[target].next_position[axis]
+                            > offset
+                    })
+                    .collect(),
+            };
+
+            if !constraint_set.is_empty() {
+                collision_constraints.insert(key, constraint_set);
             }
         }
 
-        let new_velocity = if total_mass.is_finite() && total_mass != 0.0 {
-            total_momentum / total_mass
-        } else {
-            0.0
-        };
-
-        entities[source].velocity[axis] = new_velocity;
-
-        for &Constraint { target, offset } in constraints {
-            if entities[source].next_position[axis] - entities[target].next_position[axis] < offset
-            {
-                entities[target].velocity[axis] = new_velocity;
-            }
-        }
-
-        for &constraint in constraints {
-            Self::solve_greater_than_constraint_position(entities, axis, source, constraint);
-        }
+        collision_constraints
     }
 
     fn solve_greater_than_constraint_position(
@@ -593,7 +715,7 @@ pub fn list_constraints<const N: usize>(
     constraints: [&SecondaryMap<EntityKey, [ConstraintSet; 2]>; N],
     key: EntityKey,
     axis: usize,
-    mut side: impl FnMut(&ConstraintSet) -> &Vec<Constraint>,
+    mut side: impl FnMut(&ConstraintSet) -> &[Constraint],
 ) -> impl Iterator<Item = Constraint> {
     constraints
         .into_iter()
@@ -1429,6 +1551,10 @@ impl ConstraintSet {
             keep_greater: Vec::new(),
             keep_less: Vec::new(),
         }
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.keep_greater.is_empty() && self.keep_less.is_empty()
     }
 }
 
