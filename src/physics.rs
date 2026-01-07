@@ -304,20 +304,7 @@ impl Physics {
             }
         }
 
-        Self::iterate_axis(
-            &mut self.entities,
-            [&self.user_constraints, &self.collision_constraints],
-            axis,
-            true,
-            false,
-        );
-        Self::iterate_axis(
-            &mut self.entities,
-            [&self.indirect_constraints],
-            axis,
-            false,
-            true,
-        );
+        self.iterate_axis(axis);
 
         for (_, entity) in &mut self.entities {
             if entity.kind == EntityKind::Dynamic {
@@ -326,38 +313,34 @@ impl Physics {
         }
     }
 
-    pub fn iterate_axis<const N: usize>(
-        entities: &mut SlotMap<EntityKey, Entity>,
-        constraints: [&SecondaryMap<EntityKey, [ConstraintSet; 2]>; N],
-        axis: usize,
-        update_velocity: bool,
-        update_position: bool,
-    ) {
-        for (positive_side_key, constraint_sets) in constraints.into_iter().flatten() {
+    pub fn iterate_axis(&mut self, axis: usize) {
+        for (positive_side_key, constraint_sets) in &self.indirect_constraints {
             let constraint_set = &constraint_sets[axis];
 
             for &constraint in &constraint_set.keep_greater {
                 let Some(([negative_nudge, positive_nudge], new_velocity)) =
-                    Self::check_constraint_greater(&entities, positive_side_key, constraint, axis)
+                    Self::check_constraint_greater(
+                        &self.entities,
+                        positive_side_key,
+                        constraint,
+                        axis,
+                    )
                 else {
                     continue;
                 };
 
                 let negative_side_key = constraint.target;
 
-                let [negative_side, positive_side] = entities
+                let [negative_side, positive_side] = self
+                    .entities
                     .get_disjoint_mut([negative_side_key, positive_side_key])
                     .expect("Constraint source and target should be valid and disjoint");
 
-                if update_position {
-                    negative_side.next_position[axis] += negative_nudge;
-                    positive_side.next_position[axis] += positive_nudge;
-                }
+                negative_side.next_position[axis] += negative_nudge;
+                positive_side.next_position[axis] += positive_nudge;
 
-                if update_velocity {
-                    negative_side.velocity[axis] = new_velocity;
-                    positive_side.velocity[axis] = new_velocity;
-                }
+                negative_side.velocity[axis] = new_velocity;
+                positive_side.velocity[axis] = new_velocity;
             }
         }
     }
