@@ -119,23 +119,19 @@ impl World {
         let key_a = physics.entities.insert(entity.clone());
 
         for (position, kind, direction) in [
-            (point![4, 1], hull, TileDirection::Default),
-            (point![5, 1], hull, TileDirection::Default),
-            (point![6, 1], hull, TileDirection::Default),
-            (point![7, 1], hull, TileDirection::Default),
+            (point![3, 1], big_hull, TileDirection::Default),
+            (point![5, 1], big_hull, TileDirection::Default),
+            (point![7, 1], big_hull, TileDirection::Default),
         ] {
-            entity
-                .tiles
-                .insert_tile(
-                    position,
-                    EntityTileData {
-                        temperature: 0,
-                        material: TileMaterial::Copper,
-                        animation_frame: 0,
-                    },
-                    physics.tiles.get_tile_shape(kind, direction).unwrap(),
-                )
-                .unwrap();
+            entity.tiles.insert_tile_overwriting(
+                position,
+                EntityTileData {
+                    temperature: 0,
+                    material: TileMaterial::Copper,
+                    animation_frame: 0,
+                },
+                physics.tiles.get_tile_shape(kind, direction).unwrap(),
+            );
         }
 
         entity.position = point![0.0, -128.0];
