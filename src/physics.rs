@@ -83,6 +83,7 @@ impl Physics {
         self.update_chunk_occupants(None);
     }
 
+    /// PERFORMANCE: This is the most expensive operation by almost an order of magnitude
     pub fn update_collision_constraints(&mut self, axis: usize) {
         let mut scratch_space =
             SecondaryMap::<EntityKey, ()>::with_capacity(self.entities.capacity());
@@ -959,9 +960,19 @@ impl Entity {
     }
 }
 
+pub const _ENTRY_SIZE: usize = std::mem::size_of::<_EntryReference>();
+
+enum _EntryReference {
+    Empty,
+    Origin((EntityTileData, EntityTileShape)),
+    Offset(Vector2<i8>),
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct EntityTileData {
-    pub temperature: i16,
+    // Units are degrees kelvin
+    pub temperature: u16,
+    pub material: TileMaterial,
     pub animation_frame: u8,
 }
 
@@ -970,6 +981,14 @@ pub struct EntityTileShape {
     pub kind: TileKindKey,
     pub shape: TileShapeKind,
     pub direction: TileDirection,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TileMaterial {
+    Copper,
+    Brass,
+    ElectrumTransition,
+    Electrum,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -5,7 +5,7 @@ use nalgebra::{Point2, Vector2, point, vector};
 
 use crate::physics::{
     BoundingBox, Entity, EntityKey, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS,
-    TileCollider, TileDirection, TileKind, TileShapeKind,
+    TileCollider, TileDirection, TileKind, TileMaterial, TileShapeKind,
 };
 
 pub struct World {
@@ -85,6 +85,7 @@ impl World {
                     position,
                     EntityTileData {
                         temperature: 0,
+                        material: TileMaterial::Copper,
                         animation_frame: 0,
                     },
                     physics.tiles.get_tile_shape(kind, direction).unwrap(),
@@ -129,6 +130,7 @@ impl World {
                     position,
                     EntityTileData {
                         temperature: 0,
+                        material: TileMaterial::Copper,
                         animation_frame: 0,
                     },
                     physics.tiles.get_tile_shape(kind, direction).unwrap(),
