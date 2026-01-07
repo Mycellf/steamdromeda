@@ -97,13 +97,13 @@ impl Physics {
             }
         }
 
-        for (positive_side_key, constraint_sets) in &self.indirect_constraints {
+        for (source, constraint_sets) in &self.indirect_constraints {
             let constraint_set = &constraint_sets[axis];
 
             Self::check_constraints_greater(
                 &mut self.entities,
                 axis,
-                positive_side_key,
+                source,
                 &constraint_set.keep_greater,
             );
         }
@@ -129,18 +129,23 @@ impl Physics {
         for &Constraint { target, offset } in constraints {
             let target_entity = &entities[target];
 
-            if source_entity.position[axis] - target_entity.position[axis] < offset {
+            if source_entity.next_position[axis] - target_entity.next_position[axis] < offset {
                 total_mass += target_entity.mass;
                 total_momentum += target_entity.mass * target_entity.velocity[axis];
             }
         }
 
-        let new_velocity = total_momentum / total_mass;
+        let new_velocity = if total_mass.is_finite() && total_mass != 0.0 {
+            total_momentum / total_mass
+        } else {
+            0.0
+        };
 
         entities[source].velocity[axis] = new_velocity;
 
         for &Constraint { target, offset } in constraints {
-            if entities[source].position[axis] - entities[target].position[axis] < offset {
+            if entities[source].next_position[axis] - entities[target].next_position[axis] < offset
+            {
                 entities[target].velocity[axis] = new_velocity;
             }
         }
@@ -158,8 +163,8 @@ impl Physics {
     ) {
         assert_ne!(target, source);
 
-        let [negative_side, positive_side] = entities
-            .get_disjoint_mut([target, source])
+        let [positive_side, negative_side] = entities
+            .get_disjoint_mut([source, target])
             .expect("Source and target should be valid and disjoint");
 
         let next_offset = positive_side.next_position[axis] - negative_side.next_position[axis];
@@ -170,8 +175,8 @@ impl Physics {
 
         let intersection_distance = offset - next_offset;
 
-        let negative_side_mass = negative_side.effective_mass();
         let positive_side_mass = positive_side.effective_mass();
+        let negative_side_mass = negative_side.effective_mass();
 
         let total_inverse_mass = 1.0 / negative_side_mass + 1.0 / positive_side_mass;
 
@@ -179,12 +184,113 @@ impl Physics {
             return;
         }
 
-        let negative_side_proportion = 1.0 / negative_side_mass / total_inverse_mass;
         let positive_side_proportion = 1.0 / positive_side_mass / total_inverse_mass;
+        let negative_side_proportion = 1.0 / negative_side_mass / total_inverse_mass;
 
-        negative_side.position[axis] += negative_side_proportion * -intersection_distance;
-        positive_side.position[axis] += positive_side_proportion * intersection_distance;
+        positive_side.next_position[axis] += positive_side_proportion * intersection_distance;
+        negative_side.next_position[axis] += negative_side_proportion * -intersection_distance;
     }
+
+    // pub fn iterate_axis(&mut self, axis: usize) {
+    //     for (positive_side_key, constraint_sets) in &self.indirect_constraints {
+    //         let constraint_set = &constraint_sets[axis];
+    //
+    //         for &constraint in &constraint_set.keep_greater {
+    //             let Some(([negative_nudge, positive_nudge], new_velocity)) =
+    //                 Self::check_constraint_greater(
+    //                     &self.entities,
+    //                     positive_side_key,
+    //                     constraint,
+    //                     axis,
+    //                 )
+    //             else {
+    //                 continue;
+    //             };
+    //
+    //             let negative_side_key = constraint.target;
+    //
+    //             let [negative_side, positive_side] = self
+    //                 .entities
+    //                 .get_disjoint_mut([negative_side_key, positive_side_key])
+    //                 .expect("Constraint source and target should be valid and disjoint");
+    //
+    //             negative_side.next_position[axis] += negative_nudge;
+    //             positive_side.next_position[axis] += positive_nudge;
+    //
+    //             negative_side.velocity[axis] = new_velocity;
+    //             positive_side.velocity[axis] = new_velocity;
+    //         }
+    //     }
+    // }
+    //
+    // #[must_use]
+    // fn check_constraint_less(
+    //     entities: &SlotMap<EntityKey, Entity>,
+    //     source: EntityKey,
+    //     constraint: Constraint,
+    //     axis: usize,
+    // ) -> Option<([Real; 2], Real)> {
+    //     Self::check_constraint_greater(
+    //         entities,
+    //         constraint.target,
+    //         constraint.inverse(source),
+    //         axis,
+    //     )
+    // }
+    //
+    // #[must_use]
+    // fn check_constraint_greater(
+    //     entities: &SlotMap<EntityKey, Entity>,
+    //     source: EntityKey,
+    //     constraint: Constraint,
+    //     axis: usize,
+    // ) -> Option<([Real; 2], Real)> {
+    //     let positive_side_key = source;
+    //     let negative_side_key = constraint.target;
+    //     let minimum_offset = constraint.offset;
+    //
+    //     assert_ne!(negative_side_key, positive_side_key);
+    //
+    //     let negative_side = &entities[negative_side_key];
+    //     let positive_side = &entities[positive_side_key];
+    //
+    //     let next_offset = positive_side.next_position[axis] - negative_side.next_position[axis];
+    //
+    //     if next_offset >= minimum_offset {
+    //         return None;
+    //     }
+    //
+    //     let intersection_distance = minimum_offset - next_offset;
+    //
+    //     let negative_side_mass = negative_side.effective_mass();
+    //     let positive_side_mass = positive_side.effective_mass();
+    //
+    //     let total_inverse_mass = 1.0 / negative_side_mass + 1.0 / positive_side_mass;
+    //
+    //     if total_inverse_mass < Real::EPSILON {
+    //         return None;
+    //     }
+    //
+    //     let negative_side_proportion = 1.0 / negative_side_mass / total_inverse_mass;
+    //     let positive_side_proportion = 1.0 / positive_side_mass / total_inverse_mass;
+    //
+    //     let total_momentum = negative_side_mass * negative_side.velocity[axis]
+    //         + positive_side_mass * positive_side.velocity[axis];
+    //
+    //     let new_velocity = total_momentum / (negative_side_mass + positive_side_mass);
+    //
+    //     Some((
+    //         [
+    //             negative_side_proportion * -intersection_distance,
+    //             positive_side_proportion * intersection_distance,
+    //         ],
+    //         if new_velocity.is_finite() {
+    //             new_velocity
+    //         } else {
+    //             0.0
+    //         },
+    //     ))
+    // }
 
     pub fn update_chunk_occupants(&mut self, axis: Option<usize>) {
         for (_, chunk) in &mut self.chunks {
@@ -457,18 +563,24 @@ impl Physics {
             return None;
         }
 
-        if self.user_constraints.contains_key(key) {
-            for axis in [0, 1] {
-                let constraint_set = &self.user_constraints[key][axis];
-                let constraints = constraint_set
-                    .keep_less
-                    .iter()
-                    .chain(&constraint_set.keep_greater)
-                    .map(|&Constraint { target, .. }| target)
-                    .collect::<Vec<_>>();
+        for constraint_sets in [
+            &mut self.user_constraints,
+            &mut self.collision_constraints,
+            &mut self.indirect_constraints,
+        ] {
+            if constraint_sets.contains_key(key) {
+                for axis in [0, 1] {
+                    let constraint_set = &constraint_sets[key][axis];
+                    let constraints = constraint_set
+                        .keep_less
+                        .iter()
+                        .chain(&constraint_set.keep_greater)
+                        .map(|&Constraint { target, .. }| target)
+                        .collect::<Vec<_>>();
 
-                for target in constraints {
-                    self.remove_constraints(key, target, Ordering::Equal, axis);
+                    for target in constraints {
+                        remove_constraints(constraint_sets, key, target, Ordering::Equal, axis);
+                    }
                 }
             }
         }
