@@ -83,6 +83,140 @@ impl Physics {
         self.update_chunk_occupants(None);
     }
 
+    pub fn step_axis(&mut self, axis: usize) {
+        self.update_chunk_occupants(Some(axis));
+
+        self.update_collision_constraints(axis);
+        self.update_indirect_constraints(axis);
+
+        for (_, entity) in &mut self.entities {
+            entity.next_position = entity.position;
+
+            if entity.kind == EntityKind::Dynamic {
+                entity.next_position[axis] += entity.predicted_displacement()[axis];
+            }
+        }
+
+        for (positive_side_key, constraint_sets) in &self.indirect_constraints {
+            let constraint_set = &constraint_sets[axis];
+
+            Self::check_constraints_greater(
+                &mut self.entities,
+                axis,
+                positive_side_key,
+                &constraint_set.keep_greater,
+            );
+        }
+
+        for (_, entity) in &mut self.entities {
+            if entity.kind == EntityKind::Dynamic {
+                entity.position = entity.next_position;
+            }
+        }
+    }
+
+    fn check_constraints_greater(
+        entities: &mut SlotMap<EntityKey, Entity>,
+        axis: usize,
+        source: EntityKey,
+        constraints: &[Constraint],
+    ) {
+        let source_entity = &entities[source];
+
+        let mut total_mass = source_entity.mass;
+        let mut total_momentum = source_entity.mass * source_entity.velocity[axis];
+
+        for &Constraint { target, offset } in constraints {
+            let target_entity = &entities[target];
+
+            if source_entity.position[axis] - target_entity.position[axis] < offset {
+                total_mass += target_entity.mass;
+                total_momentum += target_entity.mass * target_entity.velocity[axis];
+            }
+        }
+
+        let new_velocity = total_momentum / total_mass;
+
+        entities[source].velocity[axis] = new_velocity;
+
+        for &Constraint { target, offset } in constraints {
+            if entities[source].position[axis] - entities[target].position[axis] < offset {
+                entities[target].velocity[axis] = new_velocity;
+            }
+        }
+
+        for &constraint in constraints {
+            Self::solve_greater_than_constraint_position(entities, axis, source, constraint);
+        }
+    }
+
+    fn solve_greater_than_constraint_position(
+        entities: &mut SlotMap<EntityKey, Entity>,
+        axis: usize,
+        source: EntityKey,
+        Constraint { target, offset }: Constraint,
+    ) {
+        assert_ne!(target, source);
+
+        let [negative_side, positive_side] = entities
+            .get_disjoint_mut([target, source])
+            .expect("Source and target should be valid and disjoint");
+
+        let next_offset = positive_side.next_position[axis] - negative_side.next_position[axis];
+
+        if next_offset >= offset {
+            return;
+        }
+
+        let intersection_distance = offset - next_offset;
+
+        let negative_side_mass = negative_side.effective_mass();
+        let positive_side_mass = positive_side.effective_mass();
+
+        let total_inverse_mass = 1.0 / negative_side_mass + 1.0 / positive_side_mass;
+
+        if total_inverse_mass < Real::EPSILON {
+            return;
+        }
+
+        let negative_side_proportion = 1.0 / negative_side_mass / total_inverse_mass;
+        let positive_side_proportion = 1.0 / positive_side_mass / total_inverse_mass;
+
+        negative_side.position[axis] += negative_side_proportion * -intersection_distance;
+        positive_side.position[axis] += positive_side_proportion * intersection_distance;
+    }
+
+    pub fn update_chunk_occupants(&mut self, axis: Option<usize>) {
+        for (_, chunk) in &mut self.chunks {
+            chunk.clear();
+        }
+
+        let bounds = |entity: &Entity| {
+            if let Some(axis) = axis {
+                // Adding the padding here would result in double-applying it.
+                entity.predicted_swept_volume(axis, 0.0)
+            } else {
+                entity.world_bounding_box()
+            }
+        };
+
+        for (key, entity) in &self.entities {
+            for index in bounds(entity)
+                .into_tiles_inclusive(CHUNK_SIZE_PIXELS)
+                .indices()
+            {
+                let chunk = &mut self.chunks[index];
+
+                let occupants = match entity.kind {
+                    EntityKind::Static => &mut chunk.static_occupants,
+                    EntityKind::Dynamic => &mut chunk.dynamic_occupants,
+                };
+
+                occupants.push(key);
+            }
+        }
+    }
+
     /// PERFORMANCE: This is the most expensive operation by almost an order of magnitude
     pub fn update_collision_constraints(&mut self, axis: usize) {
         let mut scratch_space =
@@ -286,161 +420,6 @@ impl Physics {
                 Some(VisitedState::Finished) => {
                     stack.pop();
                 }
-            }
-        }
-    }
-
-    pub fn step_axis(&mut self, axis: usize) {
-        self.update_chunk_occupants(Some(axis));
-
-        self.update_collision_constraints(axis);
-        self.update_indirect_constraints(axis);
-
-        for (_, entity) in &mut self.entities {
-            entity.next_position = entity.position;
-
-            if entity.kind == EntityKind::Dynamic {
-                entity.next_position[axis] += entity.predicted_displacement()[axis];
-            }
-        }
-
-        self.iterate_axis(axis);
-
-        for (_, entity) in &mut self.entities {
-            if entity.kind == EntityKind::Dynamic {
-                entity.position = entity.next_position;
-            }
-        }
-    }
-
-    pub fn iterate_axis(&mut self, axis: usize) {
-        for (positive_side_key, constraint_sets) in &self.indirect_constraints {
-            let constraint_set = &constraint_sets[axis];
-
-            for &constraint in &constraint_set.keep_greater {
-                let Some(([negative_nudge, positive_nudge], new_velocity)) =
-                    Self::check_constraint_greater(
-                        &self.entities,
-                        positive_side_key,
-                        constraint,
-                        axis,
-                    )
-                else {
-                    continue;
-                };
-
-                let negative_side_key = constraint.target;
-
-                let [negative_side, positive_side] = self
-                    .entities
-                    .get_disjoint_mut([negative_side_key, positive_side_key])
-                    .expect("Constraint source and target should be valid and disjoint");
-
-                negative_side.next_position[axis] += negative_nudge;
-                positive_side.next_position[axis] += positive_nudge;
-
-                negative_side.velocity[axis] = new_velocity;
-                positive_side.velocity[axis] = new_velocity;
-            }
-        }
-    }
-
-    #[must_use]
-    fn check_constraint_less(
-        entities: &SlotMap<EntityKey, Entity>,
-        source: EntityKey,
-        constraint: Constraint,
-        axis: usize,
-    ) -> Option<([Real; 2], Real)> {
-        Self::check_constraint_greater(
-            entities,
-            constraint.target,
-            constraint.inverse(source),
-            axis,
-        )
-    }
-
-    #[must_use]
-    fn check_constraint_greater(
-        entities: &SlotMap<EntityKey, Entity>,
-        source: EntityKey,
-        constraint: Constraint,
-        axis: usize,
-    ) -> Option<([Real; 2], Real)> {
-        let positive_side_key = source;
-        let negative_side_key = constraint.target;
-        let minimum_offset = constraint.offset;
-
-        assert_ne!(negative_side_key, positive_side_key);
-
-        let negative_side = &entities[negative_side_key];
-        let positive_side = &entities[positive_side_key];
-
-        let next_offset = positive_side.next_position[axis] - negative_side.next_position[axis];
-
-        if next_offset >= minimum_offset {
-            return None;
-        }
-
-        let intersection_distance = minimum_offset - next_offset;
-
-        let negative_side_mass = negative_side.effective_mass();
-        let positive_side_mass = positive_side.effective_mass();
-
-        let total_inverse_mass = 1.0 / negative_side_mass + 1.0 / positive_side_mass;
-
-        if total_inverse_mass < Real::EPSILON {
-            return None;
-        }
-
-        let negative_side_proportion = 1.0 / negative_side_mass / total_inverse_mass;
-        let positive_side_proportion = 1.0 / positive_side_mass / total_inverse_mass;
-
-        let total_momentum = negative_side_mass * negative_side.velocity[axis]
-            + positive_side_mass * positive_side.velocity[axis];
-
-        let new_velocity = total_momentum / (negative_side_mass + positive_side_mass);
-
-        Some((
-            [
-                negative_side_proportion * -intersection_distance,
-                positive_side_proportion * intersection_distance,
-            ],
-            if new_velocity.is_finite() {
-                new_velocity
-            } else {
-                0.0
-            },
-        ))
-    }
-
-    pub fn update_chunk_occupants(&mut self, axis: Option<usize>) {
-        for (_, chunk) in &mut self.chunks {
-            chunk.clear();
-        }
-
-        let bounds = |entity: &Entity| {
-            if let Some(axis) = axis {
-                // Adding the padding here would result in double-applying it.
-                entity.predicted_swept_volume(axis, 0.0)
-            } else {
-                entity.world_bounding_box()
-            }
-        };
-
-        for (key, entity) in &self.entities {
-            for index in bounds(entity)
-                .into_tiles_inclusive(CHUNK_SIZE_PIXELS)
-                .indices()
-            {
-                let chunk = &mut self.chunks[index];
-
-                let occupants = match entity.kind {
-                    EntityKind::Static => &mut chunk.static_occupants,
-                    EntityKind::Dynamic => &mut chunk.dynamic_occupants,
-                };
-
-                occupants.push(key);
             }
         }
     }
@@ -674,6 +653,27 @@ impl Entity {
 
     pub fn step_after(&mut self) {
         self.velocity += self.acceleration() * UPDATE_DT;
+    }
+
+    pub fn time_until_collision(&self, axis: usize, offset: Real, other: &Entity) -> Real {
+        let relative_position =
+            (offset + self.position[axis] - other.position[axis]) / PIXELS_PER_METER;
+        let relative_velocity = self.velocity[axis] - other.velocity[axis];
+        let relative_acceleration = self.acceleration()[axis] - other.acceleration()[axis];
+
+        // Solution to:
+        // relative_position + relative_velocity * t + 0.5 * relative_acceleration * t^2
+        let solution = (-relative_velocity
+            + Real::sqrt(
+                relative_velocity.powi(2) - 2.0 * relative_acceleration * relative_position,
+            ))
+            / relative_acceleration;
+
+        if solution.is_finite() {
+            solution
+        } else {
+            Real::INFINITY
+        }
     }
 
     pub fn cast_self_from_positive_to(
