@@ -96,26 +96,27 @@ impl World {
         entity.tiles.shrink_to_fit();
 
         entity.kind = EntityKind::Static;
-        entity.position = point![-16.0, 96.0];
+        entity.position = point![-16.0, -96.0];
         physics.entities.insert(entity.clone());
 
         entity.kind = EntityKind::Dynamic;
-        for i in 0..10 {
-            entity.position = point![-36.0, 64.0 - i as f64 * 16.0];
+        for i in 0..5 {
+            entity.position = point![-36.0, -(64.0 - i as f64 * 16.0)];
             physics.entities.insert(entity.clone());
         }
 
-        for i in 0..10 {
-            entity.position = point![36.0, 64.0 - i as f64 * 16.0];
+        for i in 0..5 {
+            entity.position = point![36.0, -(64.0 - i as f64 * 16.0)];
             physics.entities.insert(entity.clone());
         }
 
         entity.position = point![-128.0, 0.0];
-        entity.velocity = vector![16.0, 16.0];
+        entity.velocity = vector![16.0, -16.0];
         physics.entities.insert(entity.clone());
 
-        entity.position = point![-68.0, -128.0];
+        entity.position = point![-68.0, 128.0];
         entity.velocity = vector![0.0, 0.0];
+        entity.force = vector![0.0, -10.0];
         let key_a = physics.entities.insert(entity.clone());
 
         for (position, kind, direction) in [
@@ -134,12 +135,12 @@ impl World {
             );
         }
 
-        entity.position = point![0.0, -128.0];
+        entity.position = point![-8.0, 128.0];
         entity.velocity = vector![0.0, 0.0];
-        entity.force = vector![0.0, 512.0];
+        entity.force = vector![0.0, -512.0];
         let key_b = physics.entities.insert(entity);
 
-        physics.add_constraint(key_a, key_b, 0.0, Ordering::Equal, Axis::Vertical);
+        // physics.add_constraint(key_a, key_b, 0.0, Ordering::Equal, Axis::Vertical);
 
         Self {
             physics,

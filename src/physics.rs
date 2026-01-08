@@ -21,7 +21,7 @@ pub const TILE_SIZE_PIXELS: Real = 8.0;
 pub const CHUNK_SIZE_TILES: Real = 16.0;
 pub const CHUNK_SIZE_PIXELS: Real = CHUNK_SIZE_TILES * TILE_SIZE_PIXELS;
 
-pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8];
+pub const GRAVITY: Vector2<Real> = vector![0.0, 9.8];
 
 pub const ENTITY_COLLISION_CHECK_PADDING: Real = TILE_SIZE_PIXELS * 24.0;
 
