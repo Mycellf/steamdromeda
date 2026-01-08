@@ -1213,6 +1213,17 @@ impl Entity {
                 );
             }
         }
+
+        let bounds = self.world_bounding_box();
+
+        macroquad::shapes::draw_rectangle_lines(
+            bounds.min.x as f32,
+            bounds.min.y as f32,
+            bounds.size().x as f32,
+            bounds.size().y as f32,
+            1.0,
+            Color::new(0.0, 0.0, 1.0, 1.0),
+        );
     }
 
     pub fn draw_velocity_info(&self) {

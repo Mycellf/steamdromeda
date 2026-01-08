@@ -135,6 +135,8 @@ impl World {
             );
         }
 
+        entity.tiles.shrink_to_fit();
+
         entity.position = point![-8.0, 128.0];
         entity.velocity = vector![0.0, 0.0];
         entity.force = vector![0.0, -512.0];
