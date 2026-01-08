@@ -161,6 +161,10 @@ impl World {
         for (_, entity) in &self.physics.entities {
             entity.draw(&self.physics.tiles);
         }
+
+        for (_, entity) in &self.physics.entities {
+            entity.draw_velocity_info();
+        }
     }
 
     pub fn text_input(&mut self, _input: char) {}

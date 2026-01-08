@@ -37,8 +37,10 @@ pub struct Physics {
     /// TODO: Keep this from using too much memory when objects get very far apart
     chunks: TileGrid<Chunk>,
     user_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
-    collision_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+    intersection_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
     indirect_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
+
+    collision_constraints: SecondaryMap<EntityKey, [ConstraintSet; 2]>,
 
     pub tiles: TileKindSet,
 }
@@ -50,8 +52,10 @@ impl Physics {
 
             chunks: TileGrid::default(),
             user_constraints: SecondaryMap::default(),
-            collision_constraints: SecondaryMap::default(),
+            intersection_constraints: SecondaryMap::default(),
             indirect_constraints: SecondaryMap::default(),
+
+            collision_constraints: SecondaryMap::default(),
 
             tiles: TileKindSet::default(),
         }
@@ -64,10 +68,13 @@ impl Physics {
             }
         }
 
-        self.indirect_constraints
-            .retain(|key, _| self.entities.contains_key(key));
         self.user_constraints
             .retain(|key, _| self.entities.contains_key(key));
+        self.intersection_constraints
+            .retain(|key, _| self.entities.contains_key(key));
+        self.indirect_constraints
+            .retain(|key, _| self.entities.contains_key(key));
+
         self.collision_constraints
             .retain(|key, _| self.entities.contains_key(key));
 
@@ -135,7 +142,7 @@ impl Physics {
         fn get_momentum_info(
             entities: &SlotMap<EntityKey, Entity>,
             axis: usize,
-            collision_constraints: &SecondaryMap<EntityKey, ConstraintSet>,
+            collision_constraints: &SecondaryMap<EntityKey, [ConstraintSet; 2]>,
             stack: &mut Vec<EntityKey>,
             mut side: impl FnMut(&ConstraintSet) -> &[Constraint],
         ) -> SecondaryMap<EntityKey, IndirectMomentum> {
@@ -149,7 +156,7 @@ impl Physics {
                     None => {
                         indirect_momentum.insert(key, IndirectMomentum::default());
 
-                        for &Constraint { target, .. } in side(&collision_constraints[key]) {
+                        for &Constraint { target, .. } in side(&collision_constraints[key][axis]) {
                             if !indirect_momentum.contains_key(target) {
                                 stack.push(target);
                             }
@@ -162,7 +169,9 @@ impl Physics {
                         },
                     ) => {
                         if entities[key].kind != EntityKind::Static {
-                            for &Constraint { target, .. } in side(&collision_constraints[key]) {
+                            for &Constraint { target, .. } in
+                                side(&collision_constraints[key][axis])
+                            {
                                 if let Some(
                                     target_momentum @ IndirectMomentum {
                                         visited: VisitedState::Finishd,
@@ -196,21 +205,21 @@ impl Physics {
             indirect_momentum
         }
 
-        let collision_constraints = self.active_collisions(axis);
+        self.update_collision_collisions(axis);
 
         let mut stack = Vec::new();
 
         let indirect_momentum_below = get_momentum_info(
             &self.entities,
             axis,
-            &collision_constraints,
+            &self.collision_constraints,
             &mut stack,
             |constraint_set| &constraint_set.keep_greater,
         );
         let indirect_momentum_above = get_momentum_info(
             &self.entities,
             axis,
-            &collision_constraints,
+            &self.collision_constraints,
             &mut stack,
             |constraint_set| &constraint_set.keep_less,
         );
@@ -235,19 +244,16 @@ impl Physics {
         }
     }
 
-    pub fn active_collisions(&self, axis: usize) -> SecondaryMap<EntityKey, ConstraintSet> {
-        let mut collision_constraints =
-            SecondaryMap::<EntityKey, ConstraintSet>::with_capacity(self.entities.capacity());
-
+    pub fn update_collision_collisions(&mut self, axis: usize) {
         for key in self.entities.keys() {
             let keep_greater = list_constraints(
-                [&self.user_constraints, &self.collision_constraints],
+                [&self.user_constraints, &self.intersection_constraints],
                 key,
                 axis,
                 |constraint_set| &constraint_set.keep_greater,
             );
             let keep_less = list_constraints(
-                [&self.user_constraints, &self.collision_constraints],
+                [&self.user_constraints, &self.intersection_constraints],
                 key,
                 axis,
                 |constraint_set| &constraint_set.keep_less,
@@ -270,11 +276,12 @@ impl Physics {
             };
 
             if !constraint_set.is_empty() {
-                collision_constraints.insert(key, constraint_set);
+                if !self.collision_constraints.contains_key(key) {
+                    self.collision_constraints.insert(key, Default::default());
+                }
+                self.collision_constraints[key][axis] = constraint_set;
             }
         }
-
-        collision_constraints
     }
 
     fn solve_greater_than_constraint_position(
@@ -450,7 +457,7 @@ impl Physics {
         let mut scratch_space =
             SecondaryMap::<EntityKey, ()>::with_capacity(self.entities.capacity());
 
-        for (_, constraint_sets) in &mut self.collision_constraints {
+        for (_, constraint_sets) in &mut self.intersection_constraints {
             let constraint_set = &mut constraint_sets[axis];
 
             constraint_set.keep_less.clear();
@@ -481,7 +488,7 @@ impl Physics {
             scratch_space.remove(self_key);
 
             let mut collision_constraints = self
-                .collision_constraints
+                .intersection_constraints
                 .get(self_key)
                 .map(|constraint_sets| &constraint_sets[axis]);
 
@@ -500,7 +507,7 @@ impl Physics {
 
                     if let Some(offset) = collision {
                         add_constraint(
-                            &mut self.collision_constraints,
+                            &mut self.intersection_constraints,
                             other_key,
                             self_key,
                             offset,
@@ -508,7 +515,8 @@ impl Physics {
                             axis,
                         );
 
-                        collision_constraints = Some(&self.collision_constraints[self_key][axis]);
+                        collision_constraints =
+                            Some(&self.intersection_constraints[self_key][axis]);
                     }
                 }
 
@@ -526,7 +534,7 @@ impl Physics {
 
                     if let Some(offset) = collision {
                         add_constraint(
-                            &mut self.collision_constraints,
+                            &mut self.intersection_constraints,
                             self_key,
                             other_key,
                             offset,
@@ -534,7 +542,8 @@ impl Physics {
                             axis,
                         );
 
-                        collision_constraints = Some(&self.collision_constraints[self_key][axis]);
+                        collision_constraints =
+                            Some(&self.intersection_constraints[self_key][axis]);
                     }
                 }
             }
@@ -581,7 +590,7 @@ impl Physics {
             match visited.get(next_key) {
                 None => {
                     for Constraint { target, .. } in list_constraints(
-                        [&self.user_constraints, &self.collision_constraints],
+                        [&self.user_constraints, &self.intersection_constraints],
                         next_key,
                         axis,
                         |constraint_sets| &constraint_sets.keep_greater,
@@ -605,7 +614,7 @@ impl Physics {
                     };
 
                     for constraint in list_constraints(
-                        [&self.user_constraints, &self.collision_constraints],
+                        [&self.user_constraints, &self.intersection_constraints],
                         next_key,
                         axis,
                         |constraint_sets| &constraint_sets.keep_greater,
@@ -687,7 +696,7 @@ impl Physics {
 
         for constraint_sets in [
             &mut self.user_constraints,
-            &mut self.collision_constraints,
+            &mut self.intersection_constraints,
             &mut self.indirect_constraints,
         ] {
             if constraint_sets.contains_key(key) {
@@ -1191,6 +1200,24 @@ impl Entity {
                 );
             }
         }
+    }
+
+    pub fn draw_velocity_info(&self) {
+        macroquad::shapes::draw_circle(
+            self.position.x as f32,
+            self.position.y as f32,
+            1.0,
+            Color::new(0.0, 1.0, 0.0, 1.0),
+        );
+
+        macroquad::shapes::draw_line(
+            self.position.x as f32,
+            self.position.y as f32,
+            self.position.x as f32 + self.velocity.x as f32,
+            self.position.y as f32 + self.velocity.y as f32,
+            1.0,
+            Color::new(0.0, 1.0, 0.0, 1.0),
+        );
     }
 }
 
