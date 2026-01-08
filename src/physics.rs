@@ -29,6 +29,8 @@ pub const PARALLEL_TILE_COLLISION_EPSILON: Real = 1.0;
 pub const PERPENDICULAR_TILE_COLLISION_EPSILON: Real = 0.1;
 /// Increasing this results in objects being held at a certain distance from each other
 pub const COLLISION_INTERSECTION_EPSILON: Real = 0.0;
+/// The distance at which two objects will be considered colliding
+pub const PREDICTIVE_COLLISION_EPSILON: Real = 0.1;
 
 #[derive(Clone, Debug)]
 pub struct Physics {
@@ -303,13 +305,13 @@ impl Physics {
                 keep_greater: keep_greater
                     .filter(|&Constraint { target, offset }| {
                         entity.next_position[axis] - self.entities[target].next_position[axis]
-                            < offset + 0.1
+                            < offset + PREDICTIVE_COLLISION_EPSILON
                     })
                     .collect(),
                 keep_less: keep_less
                     .filter(|&Constraint { target, offset }| {
                         entity.next_position[axis] - self.entities[target].next_position[axis]
-                            > offset - 0.1
+                            > offset - PREDICTIVE_COLLISION_EPSILON
                     })
                     .collect(),
             };
