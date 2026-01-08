@@ -111,8 +111,8 @@ impl Physics {
         self.collision_constraints
             .retain(|key, _| self.entities.contains_key(key));
 
-        self.step_axis(0);
-        self.step_axis(1);
+        self.step_axis(Axis::Horizontal);
+        self.step_axis(Axis::Vertical);
 
         for (_, entity) in &mut self.entities {
             if entity.kind == EntityKind::Dynamic {
@@ -123,7 +123,7 @@ impl Physics {
         self.update_chunk_occupants(None);
     }
 
-    pub fn step_axis(&mut self, axis: usize) {
+    pub fn step_axis(&mut self, axis: Axis) {
         self.update_chunk_occupants(Some(axis));
 
         self.update_intersection_constraints(axis);
@@ -133,14 +133,15 @@ impl Physics {
             entity.next_position = entity.position;
 
             if entity.kind == EntityKind::Dynamic {
-                entity.next_position[axis] += entity.predicted_displacement()[axis];
+                entity.next_position[axis.parallel()] +=
+                    entity.predicted_displacement()[axis.parallel()];
             }
         }
 
         self.update_constraint_velocity(axis);
 
         for (source, constraint_sets) in &self.indirect_constraints {
-            for &constraint in &constraint_sets[axis].keep_greater {
+            for &constraint in &constraint_sets[axis.parallel()].keep_greater {
                 Self::solve_greater_than_constraint_position(
                     &mut self.entities,
                     axis,
@@ -157,7 +158,7 @@ impl Physics {
         }
     }
 
-    fn update_constraint_velocity(&mut self, axis: usize) {
+    fn update_constraint_velocity(&mut self, axis: Axis) {
         #[derive(Clone, Copy, Default, Debug)]
         struct IndirectMomentum {
             total_mass: Real,
@@ -174,7 +175,7 @@ impl Physics {
 
         fn get_momentum_info(
             entities: &SlotMap<EntityKey, Entity>,
-            axis: usize,
+            axis: Axis,
             collision_constraints: &SecondaryMap<EntityKey, [ConstraintSet; 2]>,
             stack: &mut Vec<EntityKey>,
             mut side: impl FnMut(&ConstraintSet) -> &[Constraint],
@@ -191,7 +192,7 @@ impl Physics {
 
                         if collision_constraints.contains_key(key) {
                             for &Constraint { target, .. } in
-                                side(&collision_constraints[key][axis])
+                                side(&collision_constraints[key][axis.parallel()])
                             {
                                 if !indirect_momentum.contains_key(target) {
                                     stack.push(target);
@@ -210,7 +211,7 @@ impl Physics {
                             && collision_constraints.contains_key(key)
                         {
                             for &Constraint { target, .. } in
-                                side(&collision_constraints[key][axis])
+                                side(&collision_constraints[key][axis.parallel()])
                             {
                                 if let Some(
                                     target_momentum @ IndirectMomentum {
@@ -226,7 +227,7 @@ impl Physics {
                                     momentum_info.total_mass +=
                                         target_momentum.total_mass + target_entity.effective_mass();
                                     momentum_info.total_momentum += target_momentum.total_momentum
-                                        + target_entity.momentum()[axis];
+                                        + target_entity.momentum()[axis.parallel()];
                                 }
                             }
                         }
@@ -275,17 +276,18 @@ impl Physics {
             let total_mass = entity.effective_mass() + below.total_mass + above.total_mass;
 
             if total_mass.is_finite() {
-                let total_momentum =
-                    entity.momentum()[axis] + below.total_momentum + above.total_momentum;
+                let total_momentum = entity.momentum()[axis.parallel()]
+                    + below.total_momentum
+                    + above.total_momentum;
 
-                entity.velocity[axis] = total_momentum / total_mass;
+                entity.velocity[axis.parallel()] = total_momentum / total_mass;
             } else {
-                entity.velocity[axis] = 0.0;
+                entity.velocity[axis.parallel()] = 0.0;
             }
         }
     }
 
-    pub fn update_collision_constraints(&mut self, axis: usize) {
+    pub fn update_collision_constraints(&mut self, axis: Axis) {
         for key in self.entities.keys() {
             let keep_greater = list_constraints(
                 [&self.user_constraints, &self.intersection_constraints],
@@ -304,13 +306,15 @@ impl Physics {
             let constraint_set = ConstraintSet {
                 keep_greater: keep_greater
                     .filter(|&Constraint { target, offset }| {
-                        entity.next_position[axis] - self.entities[target].next_position[axis]
+                        entity.next_position[axis.parallel()]
+                            - self.entities[target].next_position[axis.parallel()]
                             < offset + PREDICTIVE_COLLISION_EPSILON
                     })
                     .collect(),
                 keep_less: keep_less
                     .filter(|&Constraint { target, offset }| {
-                        entity.next_position[axis] - self.entities[target].next_position[axis]
+                        entity.next_position[axis.parallel()]
+                            - self.entities[target].next_position[axis.parallel()]
                             > offset - PREDICTIVE_COLLISION_EPSILON
                     })
                     .collect(),
@@ -319,13 +323,13 @@ impl Physics {
             if !self.collision_constraints.contains_key(key) {
                 self.collision_constraints.insert(key, Default::default());
             }
-            self.collision_constraints[key][axis] = constraint_set;
+            self.collision_constraints[key][axis.parallel()] = constraint_set;
         }
     }
 
     fn solve_greater_than_constraint_position(
         entities: &mut SlotMap<EntityKey, Entity>,
-        axis: usize,
+        axis: Axis,
         source: EntityKey,
         Constraint { target, offset }: Constraint,
     ) {
@@ -335,7 +339,8 @@ impl Physics {
             .get_disjoint_mut([source, target])
             .expect("Source and target should be valid and disjoint");
 
-        let next_offset = positive_side.next_position[axis] - negative_side.next_position[axis];
+        let next_offset = positive_side.next_position[axis.parallel()]
+            - negative_side.next_position[axis.parallel()];
 
         if next_offset >= offset {
             return;
@@ -355,8 +360,10 @@ impl Physics {
         let positive_side_proportion = 1.0 / positive_side_mass / total_inverse_mass;
         let negative_side_proportion = 1.0 / negative_side_mass / total_inverse_mass;
 
-        positive_side.next_position[axis] += positive_side_proportion * intersection_distance;
-        negative_side.next_position[axis] += negative_side_proportion * -intersection_distance;
+        positive_side.next_position[axis.parallel()] +=
+            positive_side_proportion * intersection_distance;
+        negative_side.next_position[axis.parallel()] +=
+            negative_side_proportion * -intersection_distance;
     }
 
     // pub fn iterate_axis(&mut self, axis: usize) {
@@ -460,7 +467,7 @@ impl Physics {
     //     ))
     // }
 
-    pub fn update_chunk_occupants(&mut self, axis: Option<usize>) {
+    pub fn update_chunk_occupants(&mut self, axis: Option<Axis>) {
         for (_, chunk) in &mut self.chunks {
             chunk.clear();
         }
@@ -492,12 +499,12 @@ impl Physics {
     }
 
     /// PERFORMANCE: This is the most expensive operation by almost an order of magnitude
-    pub fn update_intersection_constraints(&mut self, axis: usize) {
+    pub fn update_intersection_constraints(&mut self, axis: Axis) {
         let mut scratch_space =
             SecondaryMap::<EntityKey, ()>::with_capacity(self.entities.capacity());
 
         for (_, constraint_sets) in &mut self.intersection_constraints {
-            let constraint_set = &mut constraint_sets[axis];
+            let constraint_set = &mut constraint_sets[axis.parallel()];
 
             constraint_set.keep_less.clear();
             constraint_set.keep_greater.clear();
@@ -529,7 +536,7 @@ impl Physics {
             let mut collision_constraints = self
                 .intersection_constraints
                 .get(self_key)
-                .map(|constraint_sets| &constraint_sets[axis]);
+                .map(|constraint_sets| &constraint_sets[axis.parallel()]);
 
             for (other_key, _) in scratch_space.drain() {
                 if collision_constraints.is_none_or(|collision_constraints| {
@@ -555,7 +562,7 @@ impl Physics {
                         );
 
                         collision_constraints =
-                            Some(&self.intersection_constraints[self_key][axis]);
+                            Some(&self.intersection_constraints[self_key][axis.parallel()]);
                     }
                 }
 
@@ -582,14 +589,14 @@ impl Physics {
                         );
 
                         collision_constraints =
-                            Some(&self.intersection_constraints[self_key][axis]);
+                            Some(&self.intersection_constraints[self_key][axis.parallel()]);
                     }
                 }
             }
         }
     }
 
-    pub fn update_indirect_constraints(&mut self, axis: usize) {
+    pub fn update_indirect_constraints(&mut self, axis: Axis) {
         self.update_indirect_constraints_keep_greater(axis);
 
         let mut scratch_space = Vec::new();
@@ -603,14 +610,14 @@ impl Physics {
             ));
 
             for constraint in scratch_space.drain(..) {
-                self.indirect_constraints[constraint.target][axis]
+                self.indirect_constraints[constraint.target][axis.parallel()]
                     .keep_less
                     .push(constraint.inverse(key));
             }
         }
     }
 
-    fn update_indirect_constraints_keep_greater(&mut self, axis: usize) {
+    fn update_indirect_constraints_keep_greater(&mut self, axis: Axis) {
         #[derive(Clone, Copy, Debug)]
         enum VisitedState {
             Searching,
@@ -676,14 +683,14 @@ impl Physics {
                     }
 
                     if let Some(constraints) = self.indirect_constraints.get_mut(next_key) {
-                        constraints[axis].keep_greater.clear();
-                        constraints[axis].keep_less.clear();
+                        constraints[axis.parallel()].keep_greater.clear();
+                        constraints[axis.parallel()].keep_less.clear();
                     } else {
                         self.indirect_constraints
                             .insert(next_key, [const { ConstraintSet::new() }; 2]);
                     }
 
-                    self.indirect_constraints[next_key][axis]
+                    self.indirect_constraints[next_key][axis.parallel()]
                         .keep_greater
                         .extend(
                             scratch_space
@@ -706,7 +713,7 @@ impl Physics {
         target: EntityKey,
         offset: Real,
         direction: Ordering,
-        axis: usize,
+        axis: Axis,
     ) {
         add_constraint(
             &mut self.user_constraints,
@@ -723,7 +730,7 @@ impl Physics {
         source: EntityKey,
         target: EntityKey,
         direction: Ordering,
-        axis: usize,
+        axis: Axis,
     ) -> Option<usize> {
         remove_constraints(&mut self.user_constraints, source, target, direction, axis)
     }
@@ -739,8 +746,8 @@ impl Physics {
             &mut self.indirect_constraints,
         ] {
             if constraint_sets.contains_key(key) {
-                for axis in [0, 1] {
-                    let constraint_set = &constraint_sets[key][axis];
+                for axis in [Axis::Horizontal, Axis::Vertical] {
+                    let constraint_set = &constraint_sets[key][axis.parallel()];
                     let constraints = constraint_set
                         .keep_less
                         .iter()
@@ -762,13 +769,13 @@ impl Physics {
 pub fn list_constraints<const N: usize>(
     constraints: [&SecondaryMap<EntityKey, [ConstraintSet; 2]>; N],
     key: EntityKey,
-    axis: usize,
+    axis: Axis,
     mut side: impl FnMut(&ConstraintSet) -> &[Constraint],
 ) -> impl Iterator<Item = Constraint> {
     constraints
         .into_iter()
         .filter_map(move |constraints| constraints.get(key))
-        .flat_map(move |constraint_sets| side(&constraint_sets[axis]))
+        .flat_map(move |constraint_sets| side(&constraint_sets[axis.parallel()]))
         .copied()
 }
 
@@ -778,7 +785,7 @@ pub fn add_constraint(
     target: EntityKey,
     offset: Real,
     direction: Ordering,
-    axis: usize,
+    axis: Axis,
 ) {
     let constraint = Constraint { target, offset };
     let inverse = constraint.inverse(source);
@@ -792,13 +799,19 @@ pub fn add_constraint(
     }
 
     if direction.is_ge() {
-        constraints[source][axis].keep_greater.push(constraint);
-        constraints[target][axis].keep_less.push(inverse);
+        constraints[source][axis.parallel()]
+            .keep_greater
+            .push(constraint);
+        constraints[target][axis.parallel()].keep_less.push(inverse);
     }
 
     if direction.is_le() {
-        constraints[source][axis].keep_less.push(constraint);
-        constraints[target][axis].keep_greater.push(inverse);
+        constraints[source][axis.parallel()]
+            .keep_less
+            .push(constraint);
+        constraints[target][axis.parallel()]
+            .keep_greater
+            .push(inverse);
     }
 }
 
@@ -807,7 +820,7 @@ pub fn remove_constraints(
     source: EntityKey,
     target: EntityKey,
     direction: Ordering,
-    axis: usize,
+    axis: Axis,
 ) -> Option<usize> {
     let mut num_removed = 0;
 
@@ -828,19 +841,19 @@ pub fn remove_constraints(
     };
 
     if direction.is_ge() {
-        source_constraints[axis]
+        source_constraints[axis.parallel()]
             .keep_greater
             .retain(|constraint| check(constraint, target));
-        target_constraints[axis]
+        target_constraints[axis.parallel()]
             .keep_less
             .retain(|constraint| check(constraint, source));
     }
 
     if direction.is_le() {
-        source_constraints[axis]
+        source_constraints[axis.parallel()]
             .keep_less
             .retain(|constraint| check(constraint, target));
-        target_constraints[axis]
+        target_constraints[axis.parallel()]
             .keep_greater
             .retain(|constraint| check(constraint, source));
     }
@@ -881,6 +894,22 @@ impl Chunk {
     pub fn clear(&mut self) {
         self.static_occupants.clear();
         self.dynamic_occupants.clear();
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Axis {
+    Horizontal = 0,
+    Vertical = 1,
+}
+
+impl Axis {
+    pub fn parallel(self) -> usize {
+        self as usize
+    }
+
+    pub fn perpendicular(self) -> usize {
+        1 - self as usize
     }
 }
 
@@ -961,36 +990,37 @@ impl Entity {
     pub fn cast_self_from_positive_to(
         &self,
         tiles: &TileKindSet,
-        axis: usize,
+        axis: Axis,
         other: &Entity,
     ) -> Option<Real> {
         let self_bounds = self.world_bounding_box();
         let other_bounds = other.world_bounding_box();
 
         // other should be directly in the negative direction
-        if self_bounds.min[1 - axis] >= other_bounds.max[1 - axis]
-            || other_bounds.min[1 - axis] >= self_bounds.max[1 - axis]
-            || self_bounds.max[axis] <= other_bounds.min[axis]
+        if self_bounds.min[axis.perpendicular()] >= other_bounds.max[axis.perpendicular()]
+            || other_bounds.min[axis.perpendicular()] >= self_bounds.max[axis.perpendicular()]
+            || self_bounds.max[axis.parallel()] <= other_bounds.min[axis.parallel()]
         {
             return None;
         }
 
         let mut other_bounds_in_self = self.world_bounding_box_to_local(other.world_bounding_box());
-        other_bounds_in_self.max[axis] = self.local_bounding_box().max[axis];
+        other_bounds_in_self.max[axis.parallel()] = self.local_bounding_box().max[axis.parallel()];
         let mut other_bounds_in_self = other_bounds_in_self
             .into_tiles_inclusive(TILE_SIZE_PIXELS)
             .intersection(&self.tiles.bounds())?;
 
         let mut self_bounds_in_other =
             other.world_bounding_box_to_local(self.tile_rect_to_world(other_bounds_in_self));
-        self_bounds_in_other.min[axis] = other.local_bounding_box().min[axis];
+        self_bounds_in_other.min[axis.parallel()] = other.local_bounding_box().min[axis.parallel()];
         let mut self_bounds_in_other = self_bounds_in_other.into_tiles_inclusive(TILE_SIZE_PIXELS);
 
-        let height = other_bounds_in_self.size[axis];
-        other_bounds_in_self.size[axis] = 1;
+        let height = other_bounds_in_self.size[axis.parallel()];
+        other_bounds_in_self.size[axis.parallel()] = 1;
 
-        self_bounds_in_other.origin[axis] += self_bounds_in_other.size[axis] as isize - 1;
-        self_bounds_in_other.size[axis] = 1;
+        self_bounds_in_other.origin[axis.parallel()] +=
+            self_bounds_in_other.size[axis.parallel()] as isize - 1;
+        self_bounds_in_other.size[axis.parallel()] = 1;
 
         for _ in 0..height {
             let result = other.cast_bounds_from_positive_to_self(
@@ -1005,8 +1035,8 @@ impl Entity {
                 return result;
             }
 
-            other_bounds_in_self.origin[axis] += 1;
-            self_bounds_in_other.origin[axis] += 1;
+            other_bounds_in_self.origin[axis.parallel()] += 1;
+            self_bounds_in_other.origin[axis.parallel()] += 1;
         }
 
         None
@@ -1016,20 +1046,22 @@ impl Entity {
     pub fn cast_bounds_from_positive_to_self(
         &self,
         tiles: &TileKindSet,
-        axis: usize,
+        axis: Axis,
         other: &Entity,
         mut self_bounds_start: TileRect,
         other_bounds: TileRect,
     ) -> Option<Real> {
-        self_bounds_start.origin[axis] =
-            self_bounds_start.origin[axis].min(self.tiles.bounds().max_corner()[axis] - 1);
+        self_bounds_start.origin[axis.parallel()] = self_bounds_start.origin[axis.parallel()]
+            .min(self.tiles.bounds().max_corner()[axis.parallel()] - 1);
 
-        let other_width = other_bounds.size[1 - axis];
-        let self_width = self_bounds_start.size[1 - axis];
+        let other_width = other_bounds.size[axis.perpendicular()];
+        let self_width = self_bounds_start.size[axis.perpendicular()];
 
         let exact = self_width == other_width;
 
-        let height = self_bounds_start.origin[axis] - self.tiles.bounds().origin[axis] + 1;
+        let height = self_bounds_start.origin[axis.parallel()]
+            - self.tiles.bounds().origin[axis.parallel()]
+            + 1;
         let height = usize::try_from(height).ok()?;
 
         for _ in 0..height {
@@ -1037,14 +1069,14 @@ impl Entity {
 
             for i in 0..other_width {
                 let mut other_index = other_bounds.origin;
-                other_index[1 - axis] += i as isize;
+                other_index[axis.perpendicular()] += i as isize;
 
                 if other.tiles.get_tile(other_index).is_none() {
                     continue;
                 }
 
                 let mut self_index = self_bounds_start.origin;
-                self_index[1 - axis] += i as isize;
+                self_index[axis.perpendicular()] += i as isize;
 
                 for _ in 0..if exact { 1 } else { 2 } {
                     let result = self.check_tiles_for_collision_from_positive(
@@ -1061,7 +1093,7 @@ impl Entity {
                         }
                     }
 
-                    self_index[1 - axis] += 1;
+                    self_index[axis.perpendicular()] += 1;
                 }
             }
 
@@ -1069,7 +1101,7 @@ impl Entity {
                 return column_result;
             }
 
-            self_bounds_start.origin[axis] -= 1;
+            self_bounds_start.origin[axis.parallel()] -= 1;
         }
 
         None
@@ -1078,7 +1110,7 @@ impl Entity {
     pub fn check_tiles_for_collision_from_positive(
         &self,
         tiles: &TileKindSet,
-        axis: usize,
+        axis: Axis,
         other: &Entity,
         self_index: TileIndex,
         other_index: TileIndex,
@@ -1106,7 +1138,8 @@ impl Entity {
             self_tile_collider.check_for_collision_from_positive(axis, other_tile_collider, offset);
 
         result.map(|collider_offset| {
-            collider_offset + self_tile_local_position[axis] - other_tile_local_position[axis]
+            collider_offset + self_tile_local_position[axis.parallel()]
+                - other_tile_local_position[axis.parallel()]
         })
     }
 
@@ -1180,9 +1213,9 @@ impl Entity {
         }
     }
 
-    pub fn predicted_swept_volume(&self, axis: usize, padding: Real) -> BoundingBox {
+    pub fn predicted_swept_volume(&self, axis: Axis, padding: Real) -> BoundingBox {
         self.world_bounding_box()
-            .expand_by(axis, self.predicted_displacement()[axis])
+            .expand_by(axis, self.predicted_displacement()[axis.parallel()])
             .expand_by(axis, padding)
             .expand_by(axis, -padding)
     }
@@ -1554,7 +1587,7 @@ impl TileCollider {
 
     pub fn check_for_collision_from_positive(
         &self,
-        axis: usize,
+        axis: Axis,
         other: &TileCollider,
         offset: Vector2<Real>,
     ) -> Option<Real> {
@@ -1562,16 +1595,18 @@ impl TileCollider {
 
         for self_rect in &self.bounding_boxes {
             for other_rect in &other.bounding_boxes {
-                if self_rect.max[1 - axis] - PERPENDICULAR_TILE_COLLISION_EPSILON
-                    > other_rect.min[1 - axis] + offset[1 - axis]
-                    && other_rect.max[1 - axis] + offset[1 - axis]
+                if self_rect.max[axis.perpendicular()] - PERPENDICULAR_TILE_COLLISION_EPSILON
+                    > other_rect.min[axis.perpendicular()] + offset[axis.perpendicular()]
+                    && other_rect.max[axis.perpendicular()] + offset[axis.perpendicular()]
                         - PERPENDICULAR_TILE_COLLISION_EPSILON
-                        > self_rect.min[1 - axis]
-                    && other_rect.min[axis] + offset[axis] + PARALLEL_TILE_COLLISION_EPSILON
-                        > self_rect.max[axis]
+                        > self_rect.min[axis.perpendicular()]
+                    && other_rect.min[axis.parallel()]
+                        + offset[axis.parallel()]
+                        + PARALLEL_TILE_COLLISION_EPSILON
+                        > self_rect.max[axis.parallel()]
                 {
-                    let offset =
-                        self_rect.max[axis] - other_rect.min[axis] + COLLISION_INTERSECTION_EPSILON;
+                    let offset = self_rect.max[axis.parallel()] - other_rect.min[axis.parallel()]
+                        + COLLISION_INTERSECTION_EPSILON;
                     if result.is_none_or(|result| offset > result) {
                         result = Some(offset);
                     }
@@ -1765,13 +1800,13 @@ impl BoundingBox {
         self.map_corners_unchecked(|corner| corner + translation)
     }
 
-    pub fn expand_by(&self, axis: usize, translation: Real) -> Self {
+    pub fn expand_by(&self, axis: Axis, translation: Real) -> Self {
         let mut result = *self;
 
         if translation > 0.0 {
-            result.max[axis] += translation;
+            result.max[axis.parallel()] += translation;
         } else {
-            result.min[axis] += translation;
+            result.min[axis.parallel()] += translation;
         }
 
         result

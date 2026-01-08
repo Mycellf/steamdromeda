@@ -4,7 +4,7 @@ use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point, vector};
 
 use crate::physics::{
-    BoundingBox, Entity, EntityKey, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS,
+    Axis, BoundingBox, Entity, EntityKey, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS,
     TileCollider, TileDirection, TileKind, TileMaterial, TileShapeKind,
 };
 
@@ -139,7 +139,7 @@ impl World {
         entity.force = vector![0.0, 512.0];
         let key_b = physics.entities.insert(entity);
 
-        physics.add_constraint(key_a, key_b, 0.0, Ordering::Equal, 1);
+        physics.add_constraint(key_a, key_b, 0.0, Ordering::Equal, Axis::Vertical);
 
         Self {
             physics,
