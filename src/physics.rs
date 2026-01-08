@@ -303,23 +303,21 @@ impl Physics {
                 keep_greater: keep_greater
                     .filter(|&Constraint { target, offset }| {
                         entity.next_position[axis] - self.entities[target].next_position[axis]
-                            < offset + 1e-6
+                            < offset + 0.1
                     })
                     .collect(),
                 keep_less: keep_less
                     .filter(|&Constraint { target, offset }| {
                         entity.next_position[axis] - self.entities[target].next_position[axis]
-                            > offset - 1e-6
+                            > offset - 0.1
                     })
                     .collect(),
             };
 
-            if !constraint_set.is_empty() {
-                if !self.collision_constraints.contains_key(key) {
-                    self.collision_constraints.insert(key, Default::default());
-                }
-                self.collision_constraints[key][axis] = constraint_set;
+            if !self.collision_constraints.contains_key(key) {
+                self.collision_constraints.insert(key, Default::default());
             }
+            self.collision_constraints[key][axis] = constraint_set;
         }
     }
 
