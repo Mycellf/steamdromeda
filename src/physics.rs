@@ -61,6 +61,37 @@ impl Physics {
         }
     }
 
+    pub fn draw_collisions(&self) {
+        for (key, constraint_sets) in &self.collision_constraints {
+            for (axis, constraint_set) in constraint_sets.iter().enumerate() {
+                for &Constraint { target, .. } in &constraint_set.keep_greater {
+                    let Some(start) = self.entities.get(key) else {
+                        continue;
+                    };
+                    let start = start.position;
+
+                    let Some(end) = self.entities.get(target) else {
+                        continue;
+                    };
+                    let end = end.position;
+
+                    macroquad::shapes::draw_line(
+                        start.x as f32,
+                        start.y as f32,
+                        end.x as f32,
+                        end.y as f32,
+                        0.75,
+                        match axis {
+                            0 => Color::new(1.0, 0.5, 0.0, 1.0),
+                            1 => Color::new(1.0, 0.0, 0.0, 1.0),
+                            _ => unreachable!(),
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     pub fn step(&mut self) {
         for (_, entity) in &mut self.entities {
             if entity.kind == EntityKind::Dynamic {
@@ -156,9 +187,13 @@ impl Physics {
                     None => {
                         indirect_momentum.insert(key, IndirectMomentum::default());
 
-                        for &Constraint { target, .. } in side(&collision_constraints[key][axis]) {
-                            if !indirect_momentum.contains_key(target) {
-                                stack.push(target);
+                        if collision_constraints.contains_key(key) {
+                            for &Constraint { target, .. } in
+                                side(&collision_constraints[key][axis])
+                            {
+                                if !indirect_momentum.contains_key(target) {
+                                    stack.push(target);
+                                }
                             }
                         }
                     }
@@ -168,7 +203,10 @@ impl Physics {
                             ..
                         },
                     ) => {
-                        if entities[key].kind != EntityKind::Static {
+                        if let Some(entity) = entities.get(key)
+                            && entity.kind != EntityKind::Static
+                            && collision_constraints.contains_key(key)
+                        {
                             for &Constraint { target, .. } in
                                 side(&collision_constraints[key][axis])
                             {
@@ -179,12 +217,14 @@ impl Physics {
                                     },
                                 ) = indirect_momentum.get(target)
                                 {
-                                    let target_entity = &entities[target];
+                                    let Some(target_entity) = entities.get(target) else {
+                                        continue;
+                                    };
 
                                     momentum_info.total_mass +=
-                                        target_momentum.total_mass + target_entity.mass;
+                                        target_momentum.total_mass + target_entity.effective_mass();
                                     momentum_info.total_momentum += target_momentum.total_momentum
-                                        + target_entity.velocity[axis] * target_entity.mass;
+                                        + target_entity.momentum()[axis];
                                 }
                             }
                         }
@@ -230,12 +270,11 @@ impl Physics {
             };
             let above = indirect_momentum_above[key];
 
-            let total_mass = entity.mass + below.total_mass + above.total_mass;
+            let total_mass = entity.effective_mass() + below.total_mass + above.total_mass;
 
             if total_mass.is_finite() {
-                let total_momentum = entity.velocity[axis] * entity.mass
-                    + below.total_momentum
-                    + above.total_momentum;
+                let total_momentum =
+                    entity.momentum()[axis] + below.total_momentum + above.total_momentum;
 
                 entity.velocity[axis] = total_momentum / total_mass;
             } else {
@@ -264,13 +303,13 @@ impl Physics {
                 keep_greater: keep_greater
                     .filter(|&Constraint { target, offset }| {
                         entity.next_position[axis] - self.entities[target].next_position[axis]
-                            < offset
+                            < offset + 1e-6
                     })
                     .collect(),
                 keep_less: keep_less
                     .filter(|&Constraint { target, offset }| {
                         entity.next_position[axis] - self.entities[target].next_position[axis]
-                            > offset
+                            > offset - 1e-6
                     })
                     .collect(),
             };
