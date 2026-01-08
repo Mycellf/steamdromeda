@@ -110,9 +110,9 @@ impl World {
             physics.entities.insert(entity.clone());
         }
 
-        // entity.position = point![-128.0, 0.0];
-        // entity.velocity = vector![16.0, 16.0];
-        // physics.entities.insert(entity.clone());
+        entity.position = point![-128.0, 0.0];
+        entity.velocity = vector![16.0, 16.0];
+        physics.entities.insert(entity.clone());
 
         entity.position = point![-68.0, -128.0];
         entity.velocity = vector![0.0, 0.0];
