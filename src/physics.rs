@@ -126,7 +126,7 @@ impl Physics {
     pub fn step_axis(&mut self, axis: usize) {
         self.update_chunk_occupants(Some(axis));
 
-        self.update_collision_constraints(axis);
+        self.update_intersection_constraints(axis);
         self.update_indirect_constraints(axis);
 
         for (_, entity) in &mut self.entities {
@@ -247,7 +247,7 @@ impl Physics {
             indirect_momentum
         }
 
-        self.update_collision_collisions(axis);
+        self.update_collision_constraints(axis);
 
         let mut stack = Vec::new();
 
@@ -285,7 +285,7 @@ impl Physics {
         }
     }
 
-    pub fn update_collision_collisions(&mut self, axis: usize) {
+    pub fn update_collision_constraints(&mut self, axis: usize) {
         for key in self.entities.keys() {
             let keep_greater = list_constraints(
                 [&self.user_constraints, &self.intersection_constraints],
@@ -492,7 +492,7 @@ impl Physics {
     }
 
     /// PERFORMANCE: This is the most expensive operation by almost an order of magnitude
-    pub fn update_collision_constraints(&mut self, axis: usize) {
+    pub fn update_intersection_constraints(&mut self, axis: usize) {
         let mut scratch_space =
             SecondaryMap::<EntityKey, ()>::with_capacity(self.entities.capacity());
 
