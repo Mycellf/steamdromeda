@@ -177,14 +177,21 @@ impl World {
     pub fn key_down(&mut self, input: KeyCode) {
         match input {
             KeyCode::R => {
+                let paused = self.paused;
                 *self = World::new();
+                self.paused = paused;
             }
             KeyCode::Space => {
                 self.physics.remove_entity(self.key_a);
                 self.physics.remove_entity(self.key_b);
             }
             KeyCode::P => {
-                self.paused ^= true;
+                if macroquad::input::is_key_down(KeyCode::LeftShift) {
+                    self.paused = true;
+                    self.physics.step();
+                } else {
+                    self.paused ^= true;
+                }
             }
             _ => (),
         }
