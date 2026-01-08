@@ -439,6 +439,7 @@ impl Physics {
     }
 
     /// PERFORMANCE: This is the most expensive operation by almost an order of magnitude
+    /// BUG: This seems to miss a certain collisions
     pub fn update_intersection_constraints(&mut self, axis: Axis) {
         let mut scratch_space =
             SecondaryMap::<EntityKey, ()>::with_capacity(self.entities.capacity());
