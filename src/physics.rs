@@ -140,16 +140,7 @@ impl Physics {
 
         self.update_constraint_velocity(axis);
 
-        for (source, constraint_sets) in &self.indirect_constraints {
-            for &constraint in &constraint_sets[axis.parallel()].keep_greater {
-                Self::solve_greater_than_constraint_position(
-                    &mut self.entities,
-                    axis,
-                    source,
-                    constraint,
-                );
-            }
-        }
+        self.update_constraint_positions(axis);
 
         for (_, entity) in &mut self.entities {
             if entity.kind == EntityKind::Dynamic {
@@ -324,6 +315,56 @@ impl Physics {
                 self.collision_constraints.insert(key, Default::default());
             }
             self.collision_constraints[key][axis.parallel()] = constraint_set;
+        }
+    }
+
+    pub fn update_constraint_positions(&mut self, axis: Axis) {
+        #[derive(Clone, Copy, Default, Debug)]
+        enum VisitedState {
+            #[default]
+            Searching,
+            Finishd,
+        }
+
+        let mut visited =
+            SecondaryMap::<EntityKey, VisitedState>::with_capacity(self.entities.capacity());
+        let mut stack = self.indirect_constraints.keys().collect::<Vec<_>>();
+
+        while let Some(&key) = stack.last() {
+            match visited.get(key) {
+                None => {
+                    let source_position = self.entities[key].position[axis.parallel()];
+
+                    for &Constraint { target, offset } in
+                        &self.indirect_constraints[key][axis.parallel()].keep_greater
+                    {
+                        if source_position - self.entities[target].position[axis.parallel()]
+                            < offset
+                            && !visited.contains_key(target)
+                        {
+                            stack.push(target);
+                        }
+                    }
+
+                    visited.insert(key, VisitedState::Searching);
+                }
+                Some(VisitedState::Searching) => {
+                    for &constraint in &self.indirect_constraints[key][axis.parallel()].keep_greater
+                    {
+                        Self::solve_greater_than_constraint_position(
+                            &mut self.entities,
+                            axis,
+                            key,
+                            constraint,
+                        );
+                    }
+
+                    visited[key] = VisitedState::Finishd;
+                }
+                Some(VisitedState::Finishd) => {
+                    stack.pop();
+                }
+            }
         }
     }
 
