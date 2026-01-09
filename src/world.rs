@@ -1,17 +1,14 @@
-use std::cmp::Ordering;
-
 use macroquad::input::{KeyCode, MouseButton};
 use nalgebra::{Point2, Vector2, point, vector};
+use rapier2d_f64::parry::shape::Cuboid;
 
 use crate::physics::{
-    Axis, BoundingBox, Entity, EntityKey, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS,
-    TileCollider, TileDirection, TileKind, TileMaterial, TileShapeKind,
+    Entity, EntityKey, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS, TileDirection,
+    TileKind, TileMaterial, TileShapeKind,
 };
 
 pub struct World {
     pub physics: Physics,
-    pub key_a: EntityKey,
-    pub key_b: EntityKey,
     pub paused: bool,
 }
 
@@ -21,48 +18,42 @@ impl World {
 
         let hull = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect1x1,
-            TileCollider {
-                bounding_boxes: vec![BoundingBox {
-                    min: point![0.0, 0.0],
-                    max: point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS],
-                }],
-            },
+            vec![(
+                vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
+                Cuboid::new(vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS / 2.0].into()),
+            )],
         ));
 
         let big_hull = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect2x1,
-            TileCollider {
-                bounding_boxes: vec![BoundingBox {
-                    min: point![0.0, 0.0],
-                    max: point![TILE_SIZE_PIXELS * 2.0, TILE_SIZE_PIXELS],
-                }],
-            },
+            vec![(
+                vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0],
+                Cuboid::new(vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0].into()),
+            )],
         ));
 
         let straight_pipe = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect1x1,
-            TileCollider {
-                bounding_boxes: vec![BoundingBox {
-                    min: point![0.0, 2.0],
-                    max: point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS - 2.0],
-                }],
-            },
+            vec![(
+                vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
+                Cuboid::new(vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS / 4.0].into()),
+            )],
         ));
 
         let curved_pipe = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect1x1,
-            TileCollider {
-                bounding_boxes: vec![
-                    BoundingBox {
-                        min: point![2.0, 2.0],
-                        max: point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS - 2.0],
-                    },
-                    BoundingBox {
-                        min: point![2.0, TILE_SIZE_PIXELS - 2.0],
-                        max: point![TILE_SIZE_PIXELS - 2.0, TILE_SIZE_PIXELS],
-                    },
-                ],
-            },
+            vec![
+                (
+                    vector![TILE_SIZE_PIXELS + 2.0, TILE_SIZE_PIXELS] / 2.0,
+                    Cuboid::new(
+                        vector![TILE_SIZE_PIXELS / 2.0 - 1.0, TILE_SIZE_PIXELS / 4.0].into(),
+                    ),
+                ),
+                (
+                    vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS - 1.0],
+                    Cuboid::new(vector![TILE_SIZE_PIXELS / 4.0, 1.0].into()),
+                ),
+            ],
         ));
 
         let mut entity = Entity::new(EntityKind::Dynamic, point![0.0, 0.0], 1.0);
@@ -111,12 +102,12 @@ impl World {
         }
 
         entity.position = point![-128.0, 0.0];
-        entity.velocity = vector![16.0, -16.0];
+        // entity.velocity = vector![16.0, -16.0];
         physics.entities.insert(entity.clone());
 
         entity.position = point![-68.0, 128.0];
-        entity.velocity = vector![0.0, 0.0];
-        entity.force = vector![0.0, -10.0];
+        // entity.velocity = vector![0.0, 0.0];
+        // entity.force = vector![0.0, -10.0];
         let key_a = physics.entities.insert(entity.clone());
 
         for (position, kind, direction) in [
@@ -138,16 +129,14 @@ impl World {
         entity.tiles.shrink_to_fit();
 
         entity.position = point![-8.0, 128.0];
-        entity.velocity = vector![0.0, 0.0];
-        entity.force = vector![0.0, -512.0];
+        // entity.velocity = vector![0.0, 0.0];
+        // entity.force = vector![0.0, -512.0];
         let key_b = physics.entities.insert(entity);
 
         // physics.add_constraint(key_a, key_b, 0.0, Ordering::Equal, Axis::Vertical);
 
         Self {
             physics,
-            key_a,
-            key_b,
             paused: false,
         }
     }
@@ -164,12 +153,6 @@ impl World {
         for (_, entity) in &self.physics.entities {
             entity.draw(&self.physics.tiles);
         }
-
-        for (_, entity) in &self.physics.entities {
-            entity.draw_velocity_info();
-        }
-
-        self.physics.draw_collisions();
     }
 
     pub fn text_input(&mut self, _input: char) {}
@@ -180,10 +163,6 @@ impl World {
                 let paused = self.paused;
                 *self = World::new();
                 self.paused = paused;
-            }
-            KeyCode::Space => {
-                self.physics.remove_entity(self.key_a);
-                self.physics.remove_entity(self.key_b);
             }
             KeyCode::P => {
                 if macroquad::input::is_key_down(KeyCode::LeftShift) {
