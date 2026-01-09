@@ -1,5 +1,6 @@
 pub(crate) mod physics;
 pub(crate) mod world;
+pub(crate) mod rapier_info;
 
 use macroquad::{
     camera::{self, Camera2D},

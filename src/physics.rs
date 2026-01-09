@@ -5,22 +5,22 @@ use miscellaneous_grids::{
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
-use rapier2d_f64::prelude::Cuboid;
+use rapier2d_f64::prelude::{Cuboid, IntegrationParameters, RigidBodyBuilder, RigidBodyHandle};
 use slotmap::{SlotMap, new_key_type};
 use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
-use crate::UPDATE_DT;
+use crate::{UPDATE_DT, rapier_info::RapierInfo};
 
 pub type Real = f64;
 
 pub const PIXELS_PER_METER: Real = TILE_SIZE_PIXELS;
 pub const TILE_SIZE_PIXELS: Real = 8.0;
 
-pub const GRAVITY: Vector2<Real> = vector![0.0, 9.8];
+pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
 
-#[derive(Clone, Debug)]
 pub struct Physics {
     pub entities: SlotMap<EntityKey, Entity>,
+    pub rapier: RapierInfo,
 
     pub tiles: TileKindSet,
 }
@@ -29,21 +29,31 @@ impl Physics {
     pub fn new() -> Self {
         Self {
             entities: SlotMap::default(),
+            rapier: RapierInfo::new(
+                IntegrationParameters {
+                    dt: UPDATE_DT,
+                    length_unit: PIXELS_PER_METER,
+                    ..Default::default()
+                },
+                GRAVITY,
+            ),
 
             tiles: TileKindSet::default(),
         }
     }
 
-    pub fn step(&mut self) {}
+    pub fn step(&mut self) {
+        self.rapier.step();
+    }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Entity {
     pub tiles: MultiTileGrid<EntityTileData, EntityTileShape>,
     pub kind: EntityKind,
 
-    /// Units = pixels
-    pub position: Point2<Real>,
+    pub rigid_body: RigidBodyHandle,
+
     /// Units = kilograms
     pub mass: Real,
 }
@@ -54,17 +64,31 @@ new_key_type! {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EntityKind {
-    Static,
+    Fixed,
     Dynamic,
 }
 
 impl Entity {
-    pub fn new(kind: EntityKind, position: Point2<Real>, mass: Real) -> Self {
+    pub fn new(
+        rapier: &mut RapierInfo,
+        kind: EntityKind,
+        position: Point2<Real>,
+        mass: Real,
+    ) -> Self {
         Self {
             tiles: MultiTileGrid::default(),
             kind,
 
-            position,
+            rigid_body: rapier.rigid_bodies.insert(
+                match kind {
+                    EntityKind::Fixed => RigidBodyBuilder::fixed(),
+                    EntityKind::Dynamic => RigidBodyBuilder::dynamic(),
+                }
+                .translation(position.into())
+                .additional_mass(mass)
+                .lock_rotations(),
+            ),
+
             mass,
         }
     }
@@ -73,8 +97,8 @@ impl Entity {
 
     pub fn step_after(&mut self) {}
 
-    pub fn world_bounding_box(&self) -> BoundingBox {
-        self.local_bounding_box_to_world(self.local_bounding_box())
+    pub fn world_bounding_box(&self, rapier: &RapierInfo) -> BoundingBox {
+        self.local_bounding_box_to_world(rapier, self.local_bounding_box())
     }
 
     pub fn local_bounding_box(&self) -> BoundingBox {
@@ -88,27 +112,35 @@ impl Entity {
         )
     }
 
-    pub fn tile_rect_to_world(&self, tile_bounds: TileRect) -> BoundingBox {
-        self.local_bounding_box_to_world(self.tile_rect_to_local(tile_bounds))
+    pub fn tile_rect_to_world(&self, rapier: &RapierInfo, tile_bounds: TileRect) -> BoundingBox {
+        self.local_bounding_box_to_world(rapier, self.tile_rect_to_local(tile_bounds))
     }
 
-    pub fn world_bounding_box_to_local(&self, bounding_box: BoundingBox) -> BoundingBox {
-        bounding_box.map_corners_unchecked(|corner| self.world_point_to_local(corner))
+    pub fn world_bounding_box_to_local(
+        &self,
+        rapier: &RapierInfo,
+        bounding_box: BoundingBox,
+    ) -> BoundingBox {
+        bounding_box.map_corners_unchecked(|corner| self.world_point_to_local(rapier, corner))
     }
 
-    pub fn local_bounding_box_to_world(&self, bounding_box: BoundingBox) -> BoundingBox {
-        bounding_box.map_corners_unchecked(|corner| self.local_point_to_world(corner))
+    pub fn local_bounding_box_to_world(
+        &self,
+        rapier: &RapierInfo,
+        bounding_box: BoundingBox,
+    ) -> BoundingBox {
+        bounding_box.map_corners_unchecked(|corner| self.local_point_to_world(rapier, corner))
     }
 
-    pub fn world_point_to_local(&self, point: Point2<Real>) -> Point2<Real> {
-        point - self.position.coords
+    pub fn world_point_to_local(&self, rapier: &RapierInfo, point: Point2<Real>) -> Point2<Real> {
+        point - Vector2::from(rapier.rigid_bodies[self.rigid_body].translation())
     }
 
-    pub fn local_point_to_world(&self, point: Point2<Real>) -> Point2<Real> {
-        point + self.position.coords
+    pub fn local_point_to_world(&self, rapier: &RapierInfo, point: Point2<Real>) -> Point2<Real> {
+        point + Vector2::from(rapier.rigid_bodies[self.rigid_body].translation())
     }
 
-    pub fn draw(&self, tiles: &TileKindSet) {
+    pub fn draw(&self, rapier: &RapierInfo, tiles: &TileKindSet) {
         for IndexedTile {
             tile: _,
             shape:
@@ -121,7 +153,8 @@ impl Entity {
             origin,
         } in &self.tiles
         {
-            let world_origin = self.position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
+            let world_origin = Point2::from(rapier.rigid_bodies[self.rigid_body].translation())
+                + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
 
             let Some(kind) = tiles.inner.get(*kind) else {
                 // This tile's kind is invalid, so just draw a rectangle over each of its tiles
@@ -148,7 +181,7 @@ impl Entity {
                 let t = (i % 4) as f32 / 4.0;
                 let color = match self.kind {
                     EntityKind::Dynamic => Color::new(1.0 - t, 0.0, 1.0, 1.0),
-                    EntityKind::Static => Color::new(0.0, 1.0 - t, 1.0, 1.0),
+                    EntityKind::Fixed => Color::new(0.0, 1.0 - t, 1.0, 1.0),
                 };
                 macroquad::shapes::draw_rectangle_lines(
                     min_corner.x as f32,
