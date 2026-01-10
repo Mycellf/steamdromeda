@@ -37,6 +37,11 @@ impl World {
             toml::de::from_str(include_str!("../resources/tiles/corner_pipe.toml")).unwrap(),
         );
 
+        let big_fan = physics
+            .tiles
+            .inner
+            .insert(toml::de::from_str(include_str!("../resources/tiles/big_fan.toml")).unwrap());
+
         let mut insert_entity =
             |kind, position, extra: &[(TileIndex, TileKindKey, TileDirection)]| {
                 let mut entity = Entity::new(&mut physics.rapier, kind, position);
@@ -92,7 +97,11 @@ impl World {
             );
         }
 
-        let key_a = insert_entity(EntityKind::Dynamic, point![-68.0, -128.0], &[]);
+        let key_a = insert_entity(
+            EntityKind::Dynamic,
+            point![-68.0, -128.0],
+            &[(point![1, -1], big_fan, TileDirection::Clockwise)],
+        );
 
         let key_b = insert_entity(
             EntityKind::Dynamic,
@@ -101,16 +110,18 @@ impl World {
                 (point![3, 1], big_hull, TileDirection::Default),
                 (point![5, 1], big_hull, TileDirection::Default),
                 (point![7, 1], big_hull, TileDirection::Default),
+                (point![0, -1], big_fan, TileDirection::Clockwise),
+                (point![3, -1], big_fan, TileDirection::Clockwise),
             ],
         );
 
         physics.rapier.rigid_bodies[physics.entities[key_a].rigid_body].add_force(
-            vector![0.0, 256.0 * 8.5 * 12.0 * PIXELS_PER_METER].into(),
+            vector![0.0, 256.0 * 9.5 * 12.0 * PIXELS_PER_METER].into(),
             true,
         );
 
         physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body].add_force(
-            vector![0.0, 256.0 * 14.5 * 12.0 * PIXELS_PER_METER].into(),
+            vector![0.0, 256.0 * 16.5 * 12.0 * PIXELS_PER_METER].into(),
             true,
         );
 
