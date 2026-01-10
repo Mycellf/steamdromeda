@@ -5,9 +5,60 @@ use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
 use crate::physics::{Real, TILE_SIZE_PIXELS, bounding_box::BoundingBox};
 
-const _ENTRY_SIZE: usize = std::mem::size_of::<_EntryReference>();
+#[derive(Clone, Debug)]
+pub struct TileKindSet {
+    pub inner: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
+}
 
-enum _EntryReference {
+impl Default for TileKindSet {
+    fn default() -> Self {
+        Self {
+            inner: SmallSlotMap::default(),
+        }
+    }
+}
+
+impl TileKindSet {
+    pub fn get_tile_shape(
+        &self,
+        key: TileKindKey,
+        direction: TileDirection,
+    ) -> Option<EntityTileShape> {
+        let kind = self.inner.get(key)?;
+
+        Some(kind.tile_shape(key, direction))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TileKind {
+    pub shape: TileShapeKind,
+    /// Ordered default, ccw, flipped, cw
+    pub colliders: Vec<(Point2<Real>, Cuboid)>,
+}
+
+new_small_key_type! {
+    pub struct TileKindKey(u16);
+}
+
+impl TileKind {
+    pub fn new(shape: TileShapeKind, colliders: Vec<(Point2<Real>, Cuboid)>) -> Self {
+        Self { shape, colliders }
+    }
+
+    pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
+        EntityTileShape {
+            kind: key,
+            shape: self.shape.rotate_by(direction),
+            direction,
+        }
+    }
+}
+
+const ENTRY_SIZE: usize = 8;
+const _: () = assert!(ENTRY_SIZE == std::mem::size_of::<EntryReference>());
+
+enum EntryReference {
     Empty,
     Origin((EntityTileData, EntityTileShape)),
     Offset(Vector2<i8>),
@@ -343,55 +394,5 @@ impl TileShape for EntityTileShape {
 
     fn bounds_hint(&self) -> Option<TileRect> {
         self.shape.bounds_hint()
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct TileKindSet {
-    pub inner: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
-}
-
-impl Default for TileKindSet {
-    fn default() -> Self {
-        Self {
-            inner: SmallSlotMap::default(),
-        }
-    }
-}
-
-impl TileKindSet {
-    pub fn get_tile_shape(
-        &self,
-        key: TileKindKey,
-        direction: TileDirection,
-    ) -> Option<EntityTileShape> {
-        let kind = self.inner.get(key)?;
-
-        Some(kind.tile_shape(key, direction))
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct TileKind {
-    pub shape: TileShapeKind,
-    /// Ordered default, ccw, flipped, cw
-    pub colliders: Vec<(Point2<Real>, Cuboid)>,
-}
-
-new_small_key_type! {
-    pub struct TileKindKey(u16);
-}
-
-impl TileKind {
-    pub fn new(shape: TileShapeKind, colliders: Vec<(Point2<Real>, Cuboid)>) -> Self {
-        Self { shape, colliders }
-    }
-
-    pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
-        EntityTileShape {
-            kind: key,
-            shape: self.shape.rotate_by(direction),
-            direction,
-        }
     }
 }
