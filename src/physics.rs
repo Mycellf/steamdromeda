@@ -175,9 +175,15 @@ impl Entity {
 
             let collider = &kind.colliders;
 
-            for (i, (offset, cuboid)) in collider.iter().enumerate() {
-                let min_corner = world_origin + offset - Vector2::from(cuboid.half_extents);
-                let size = Vector2::from(cuboid.half_extents) * 2.0;
+            let size = shape.bounds().size.map(|x| x as Real * TILE_SIZE_PIXELS);
+
+            for (i, &(offset, cuboid)) in collider.iter().enumerate() {
+                let half_extents = direction.rotate_bounds(Vector2::from(cuboid.half_extents));
+
+                let min_corner = world_origin
+                    + direction.rotate_point_into_bounds(size, offset).coords
+                    - half_extents;
+                let size = half_extents * 2.0;
                 let t = (i % 4) as f32 / 4.0;
                 let color = match self.kind {
                     EntityKind::Dynamic => Color::new(1.0 - t, 0.0, 1.0, 1.0),
@@ -233,6 +239,53 @@ pub enum TileDirection {
     CounterClockwise,
     Flipped,
     Clockwise,
+}
+
+impl TileDirection {
+    pub fn rotate_point_about_origin(self, point: Point2<Real>) -> Point2<Real> {
+        match self {
+            TileDirection::Default => point,
+            TileDirection::CounterClockwise => point![-point.y, point.x],
+            TileDirection::Flipped => -point,
+            TileDirection::Clockwise => point![point.y, -point.x],
+        }
+    }
+
+    /// Rotates a point within a rectangle with origin at 0, 0 extending in the positive
+    /// directions. The given size is the size of the area before the rotation.
+    pub fn rotate_point_within_bounds(
+        self,
+        bounds: Vector2<Real>,
+        point: Point2<Real>,
+    ) -> Point2<Real> {
+        match self {
+            TileDirection::Default => point,
+            TileDirection::CounterClockwise => point![-point.y + bounds.y, point.x],
+            TileDirection::Flipped => -point + bounds,
+            TileDirection::Clockwise => point![point.y, -point.x + bounds.x],
+        }
+    }
+
+    /// Like `TileDirection::rotate_point_within_bounds` but takes the already rotated size.
+    pub fn rotate_point_into_bounds(
+        self,
+        bounds: Vector2<Real>,
+        point: Point2<Real>,
+    ) -> Point2<Real> {
+        match self {
+            TileDirection::Default => point,
+            TileDirection::CounterClockwise => point![-point.y + bounds.x, point.x],
+            TileDirection::Flipped => -point + bounds,
+            TileDirection::Clockwise => point![point.y, -point.x + bounds.y],
+        }
+    }
+
+    pub fn rotate_bounds(self, size: Vector2<Real>) -> Vector2<Real> {
+        match self {
+            TileDirection::Default | TileDirection::Flipped => size,
+            TileDirection::CounterClockwise | TileDirection::Clockwise => vector![size.y, size.x],
+        }
+    }
 }
 
 // The constructor for rectangles uses std::mem::transmute,
@@ -434,7 +487,7 @@ impl TileKindSet {
 pub struct TileKind {
     pub shape: TileShapeKind,
     /// Ordered default, ccw, flipped, cw
-    pub colliders: Vec<(Vector2<Real>, Cuboid)>,
+    pub colliders: Vec<(Point2<Real>, Cuboid)>,
 }
 
 new_small_key_type! {
@@ -442,7 +495,7 @@ new_small_key_type! {
 }
 
 impl TileKind {
-    pub fn new(shape: TileShapeKind, colliders: Vec<(Vector2<Real>, Cuboid)>) -> Self {
+    pub fn new(shape: TileShapeKind, colliders: Vec<(Point2<Real>, Cuboid)>) -> Self {
         Self { shape, colliders }
     }
 

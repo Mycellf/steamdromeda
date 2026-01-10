@@ -20,7 +20,7 @@ impl World {
         let hull = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect1x1,
             vec![(
-                vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
+                point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
                 Cuboid::new(vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS / 2.0].into()),
             )],
         ));
@@ -28,7 +28,7 @@ impl World {
         let big_hull = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect2x1,
             vec![(
-                vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0],
+                point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0],
                 Cuboid::new(vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0].into()),
             )],
         ));
@@ -36,7 +36,7 @@ impl World {
         let straight_pipe = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect1x1,
             vec![(
-                vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
+                point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
                 Cuboid::new(vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS / 4.0].into()),
             )],
         ));
@@ -45,13 +45,13 @@ impl World {
             TileShapeKind::Rect1x1,
             vec![
                 (
-                    vector![TILE_SIZE_PIXELS + 2.0, TILE_SIZE_PIXELS] / 2.0,
+                    point![TILE_SIZE_PIXELS + 2.0, TILE_SIZE_PIXELS] / 2.0,
                     Cuboid::new(
                         vector![TILE_SIZE_PIXELS / 2.0 - 1.0, TILE_SIZE_PIXELS / 4.0].into(),
                     ),
                 ),
                 (
-                    vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS - 1.0],
+                    point![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS - 1.0],
                     Cuboid::new(vector![TILE_SIZE_PIXELS / 4.0, 1.0].into()),
                 ),
             ],
