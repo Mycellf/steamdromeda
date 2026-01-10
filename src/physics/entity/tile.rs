@@ -75,6 +75,7 @@ impl TileKind {
 pub enum TileConnection {
     Generic,
     Fluid,
+    AlternateFluid,
 }
 
 const ENTRY_SIZE: usize = 8;
