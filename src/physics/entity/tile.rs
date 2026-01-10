@@ -46,6 +46,9 @@ pub struct TileKind {
     pub name: String,
     pub display: String,
 
+    pub materials: TileMaterialSet<bool>,
+    pub mass: Real,
+
     pub shape: TileShapeKind,
     pub colliders: Vec<(Point2<Real>, Cuboid)>,
 
@@ -97,6 +100,23 @@ pub struct EntityTileShape {
     pub kind: TileKindKey,
     pub shape: TileShapeKind,
     pub direction: TileDirection,
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+pub struct TileMaterialSet<T>(pub [T; 5]);
+
+impl<T> Index<TileMaterial> for TileMaterialSet<T> {
+    type Output = T;
+
+    fn index(&self, index: TileMaterial) -> &Self::Output {
+        &self.0[index as usize]
+    }
+}
+
+impl<T> IndexMut<TileMaterial> for TileMaterialSet<T> {
+    fn index_mut(&mut self, index: TileMaterial) -> &mut Self::Output {
+        &mut self.0[index as usize]
+    }
 }
 
 /// Because the properties of these are not physically accurate, their names should not be visible

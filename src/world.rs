@@ -1,7 +1,6 @@
 use macroquad::input::{KeyCode, MouseButton};
 use miscellaneous_grids::TileIndex;
 use nalgebra::{Point2, Vector2, point, vector};
-use rapier2d_f64::prelude::PrismaticJointBuilder;
 
 use crate::physics::{
     PIXELS_PER_METER, Physics,
@@ -39,8 +38,8 @@ impl World {
         );
 
         let mut insert_entity =
-            |kind, position, mass, extra: &[(TileIndex, TileKindKey, TileDirection)]| {
-                let mut entity = Entity::new(&mut physics.rapier, kind, position, mass);
+            |kind, position, extra: &[(TileIndex, TileKindKey, TileDirection)]| {
+                let mut entity = Entity::new(&mut physics.rapier, kind, position);
 
                 for (position, kind, direction) in [
                     (point![0, 0], hull, TileDirection::Default),
@@ -76,12 +75,11 @@ impl World {
                 physics.entities.insert(entity)
             };
 
-        insert_entity(EntityKind::Fixed, point![-16.0, 96.0], 1.0, &[]);
+        insert_entity(EntityKind::Fixed, point![-16.0, 96.0], &[]);
         for i in 0..5 {
             insert_entity(
                 EntityKind::Dynamic,
                 point![-36.0, 64.0 - i as f64 * 16.0],
-                1.0,
                 &[],
             );
         }
@@ -90,17 +88,15 @@ impl World {
             insert_entity(
                 EntityKind::Dynamic,
                 point![36.0, 66.0 - i as f64 * 16.0],
-                1.0,
                 &[],
             );
         }
 
-        let key_a = insert_entity(EntityKind::Dynamic, point![-68.0, -128.0], 1.0, &[]);
+        let key_a = insert_entity(EntityKind::Dynamic, point![-68.0, -128.0], &[]);
 
         let key_b = insert_entity(
             EntityKind::Dynamic,
             point![-8.0, -128.0],
-            1.0,
             &[
                 (point![3, 1], big_hull, TileDirection::Default),
                 (point![5, 1], big_hull, TileDirection::Default),
@@ -108,11 +104,15 @@ impl World {
             ],
         );
 
-        physics.rapier.rigid_bodies[physics.entities[key_a].rigid_body]
-            .add_force(vector![0.0, 256.0 * PIXELS_PER_METER].into(), true);
+        physics.rapier.rigid_bodies[physics.entities[key_a].rigid_body].add_force(
+            vector![0.0, 256.0 * 8.5 * 12.0 * PIXELS_PER_METER].into(),
+            true,
+        );
 
-        physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body]
-            .add_force(vector![0.0, 256.0 * PIXELS_PER_METER].into(), true);
+        physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body].add_force(
+            vector![0.0, 256.0 * 14.5 * 12.0 * PIXELS_PER_METER].into(),
+            true,
+        );
 
         // physics.rapier.impulse_joints.insert(
         //     physics.entities[key_a].rigid_body,

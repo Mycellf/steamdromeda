@@ -1,13 +1,18 @@
 use std::fmt::Display;
 
-use miscellaneous_grids::{TileIndex, tile_grid::TileGrid};
+use miscellaneous_grids::{
+    TileIndex,
+    tile_grid::{Empty, TileGrid},
+};
 use nalgebra::{Point2, Vector2};
 use rapier2d_f64::prelude::Cuboid;
 use serde::Deserialize;
 
 use crate::physics::{
     Real,
-    entity::tile::{TileConnection, TileDirectionSet, TileKind, TileMaterial, TileShapeKind},
+    entity::tile::{
+        TileConnection, TileDirectionSet, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
+    },
 };
 
 #[derive(Deserialize)]
@@ -61,6 +66,16 @@ impl TryFrom<TileKindDeserialize> for TileKind {
     type Error = TileKindDeserializeError;
 
     fn try_from(deserialized: TileKindDeserialize) -> Result<Self, Self::Error> {
+        let mut materials = TileMaterialSet::default();
+
+        for material in deserialized.materials {
+            if materials[material] {
+                return Err(TileKindDeserializeError::DuplicateMaterial(material));
+            } else {
+                materials[material] = true;
+            }
+        }
+
         let mut colliders = Vec::with_capacity(deserialized.colliders.len());
 
         for collider in deserialized.colliders {
@@ -70,10 +85,16 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             colliders.push(entry);
         }
 
-        let mut connections = TileGrid::default();
+        let mut connections = TileGrid::<TileDirectionSet<TileConnection>>::default();
 
         for connection in deserialized.connections {
             let index = TileIndex::from(connection.tile);
+            if !connections[index].is_empty() {
+                return Err(TileKindDeserializeError::OverlappingConnectionsDefinition(
+                    connection.tile,
+                ));
+            }
+
             connections[index] = TileDirectionSet([
                 connection.right,
                 connection.up,
@@ -85,14 +106,20 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         Ok(TileKind {
             name: deserialized.name,
             display: deserialized.display,
+
+            materials,
+            mass: deserialized.mass as Real,
+
             shape: deserialized.shape,
             colliders,
+
             connections,
         })
     }
 }
 
 pub enum TileKindDeserializeError {
+    DuplicateMaterial(TileMaterial),
     InvalidColliderSize([i64; 2]),
     OverlappingConnectionsDefinition([isize; 2]),
 }
@@ -102,6 +129,9 @@ impl Display for TileKindDeserializeError {
         write!(f, "Error deserializing tile: ")?;
 
         match self {
+            TileKindDeserializeError::DuplicateMaterial(material) => {
+                write!(f, "Duplicate definition of material: {material:?}")
+            }
             TileKindDeserializeError::InvalidColliderSize(size) => {
                 write!(f, "Invalid collider size: {size:?}")
             }

@@ -41,12 +41,7 @@ pub enum EntityKind {
 }
 
 impl Entity {
-    pub fn new(
-        rapier: &mut RapierInfo,
-        kind: EntityKind,
-        position: Point2<Real>,
-        mass: Real,
-    ) -> Self {
+    pub fn new(rapier: &mut RapierInfo, kind: EntityKind, position: Point2<Real>) -> Self {
         Self {
             tiles: MultiTileGrid::default(),
             kind,
@@ -57,12 +52,11 @@ impl Entity {
                     EntityKind::Dynamic => RigidBodyBuilder::dynamic(),
                 }
                 .translation(position.into())
-                .additional_mass(mass)
                 .lock_rotations(),
             ),
             collider: None,
 
-            mass,
+            mass: 0.0,
         }
     }
 
@@ -72,6 +66,7 @@ impl Entity {
 
     pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
         let mut shapes = Vec::new();
+        self.mass = 0.0;
 
         for IndexedTileMut {
             tile,
@@ -82,6 +77,8 @@ impl Entity {
             let Some(tile_kind) = tiles.inner.get(shape.kind) else {
                 continue;
             };
+
+            self.mass += tile_kind.mass;
 
             let origin = origin - shape.shape.offset();
             let local_origin = origin.map(|x| x as Real * TILE_SIZE_PIXELS);
@@ -136,6 +133,10 @@ impl Entity {
                 &mut rapier.rigid_bodies,
             ));
         }
+
+        let rigid_body = &mut rapier.rigid_bodies[self.rigid_body];
+        rigid_body.set_additional_mass(self.mass, true);
+        rigid_body.recompute_mass_properties_from_colliders(&rapier.colliders);
     }
 
     pub fn world_bounding_box(&self, rapier: &RapierInfo) -> BoundingBox {
