@@ -107,17 +107,21 @@ impl World {
                 (point![7, 1], big_hull, TileDirection::Default),
             ],
         );
-        physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body]
-            .add_force(vector![0.0, 512.0 * PIXELS_PER_METER].into(), true);
 
-        physics.rapier.impulse_joints.insert(
-            physics.entities[key_a].rigid_body,
-            physics.entities[key_b].rigid_body,
-            PrismaticJointBuilder::new(vector![1.0, 0.0].into())
-                .local_anchor1(point![0.0, 0.0].into())
-                .local_anchor2(point![0.0, 0.0].into()),
-            true,
-        );
+        physics.rapier.rigid_bodies[physics.entities[key_a].rigid_body]
+            .add_force(vector![0.0, 256.0 * PIXELS_PER_METER].into(), true);
+
+        physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body]
+            .add_force(vector![0.0, 256.0 * PIXELS_PER_METER].into(), true);
+
+        // physics.rapier.impulse_joints.insert(
+        //     physics.entities[key_a].rigid_body,
+        //     physics.entities[key_b].rigid_body,
+        //     PrismaticJointBuilder::new(vector![1.0, 0.0].into())
+        //         .local_anchor1(point![0.0, 0.0].into())
+        //         .local_anchor2(point![0.0, 0.0].into()),
+        //     true,
+        // );
 
         Self {
             physics,
