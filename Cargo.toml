@@ -8,5 +8,7 @@ macroquad = "0.4.14"
 miscellaneous_grids = { path = "../miscellaneous_grids" }
 nalgebra = { version = "0.34.1", features = ["convert-glam027"] }
 rapier2d-f64 = "0.32.0"
+serde = { version = "1.0.228", features = ["derive"] }
 slotmap = "1.1.1"
 small_slot_map = { path = "../small_slot_map" }
+toml = "0.9.11"

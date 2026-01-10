@@ -1,0 +1,107 @@
+use std::fmt::Display;
+
+use miscellaneous_grids::{TileIndex, tile_grid::TileGrid};
+use nalgebra::{Point2, Vector2};
+use rapier2d_f64::prelude::Cuboid;
+use serde::Deserialize;
+
+use crate::physics::{
+    Real,
+    entity::tile::{TileConnection, TileDirectionSet, TileKind, TileShapeKind},
+};
+
+#[derive(Deserialize)]
+pub struct TileKindDeserialize {
+    name: String,
+    display: String,
+
+    shape: TileShapeKind,
+
+    #[serde(rename = "collider")]
+    colliders: Vec<ColliderDeserialize>,
+
+    connections: Vec<ConnectionsDeserialize>,
+}
+
+#[derive(Deserialize)]
+pub struct ColliderDeserialize {
+    min: [i64; 2],
+    size: [i64; 2],
+}
+
+#[derive(Deserialize)]
+pub struct ConnectionsDeserialize {
+    tile: [isize; 2],
+    right: Option<TileConnection>,
+    up: Option<TileConnection>,
+    left: Option<TileConnection>,
+    down: Option<TileConnection>,
+}
+
+impl TryFrom<TileKindDeserialize> for TileKind {
+    type Error = TileKindDeserializeError;
+
+    fn try_from(deserialized: TileKindDeserialize) -> Result<Self, Self::Error> {
+        let mut colliders = Vec::with_capacity(deserialized.colliders.len());
+
+        for collider in deserialized.colliders {
+            let Some(entry) = collider.into_cuboid() else {
+                return Err(TileKindDeserializeError::InvalidColliderSize(collider.size));
+            };
+            colliders.push(entry);
+        }
+
+        let mut connections = TileGrid::default();
+
+        for connection in deserialized.connections {
+            let index = TileIndex::from(connection.tile);
+            connections[index] = TileDirectionSet([
+                connection.right,
+                connection.up,
+                connection.left,
+                connection.down,
+            ]);
+        }
+
+        Ok(TileKind {
+            name: deserialized.name,
+            display: deserialized.display,
+            shape: deserialized.shape,
+            colliders,
+            connections,
+        })
+    }
+}
+
+pub enum TileKindDeserializeError {
+    InvalidColliderSize([i64; 2]),
+    OverlappingConnectionsDefinition([isize; 2]),
+}
+
+impl Display for TileKindDeserializeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Error deserializing tile: ")?;
+
+        match self {
+            TileKindDeserializeError::InvalidColliderSize(size) => {
+                write!(f, "Invalid collider size: {size:?}")
+            }
+            TileKindDeserializeError::OverlappingConnectionsDefinition(index) => {
+                write!(f, "Overlapping connections definition: {index:?}")
+            }
+        }
+    }
+}
+
+impl ColliderDeserialize {
+    pub fn into_cuboid(&self) -> Option<(Point2<Real>, Cuboid)> {
+        if self.size[0] >= 1 && self.size[1] >= 1 {
+            let half_extents = Vector2::from(self.size).map(|x| x as Real) / 2.0;
+            let center = Point2::from(self.min).map(|x| x as Real) + half_extents;
+
+            Some((center, Cuboid::new(half_extents.into())))
+        } else {
+            None
+        }
+    }
+}

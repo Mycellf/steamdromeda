@@ -1,0 +1,12 @@
+name = "straight_pipe"
+display = "Straight Pipe"
+shape = "Rect1x1"
+
+[[collider]]
+min = [0, 2]
+size = [8, 4]
+
+[[connections]]
+tile = [0, 0]
+right = "Fluid"
+left = "Fluid"

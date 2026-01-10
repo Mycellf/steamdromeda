@@ -1,13 +1,13 @@
 use macroquad::input::{KeyCode, MouseButton};
-use miscellaneous_grids::{TileIndex, tile_grid::TileGrid};
+use miscellaneous_grids::TileIndex;
 use nalgebra::{Point2, Vector2, point, vector};
-use rapier2d_f64::{parry::shape::Cuboid, prelude::PrismaticJointBuilder};
+use rapier2d_f64::prelude::PrismaticJointBuilder;
 
 use crate::physics::{
-    PIXELS_PER_METER, Physics, TILE_SIZE_PIXELS,
+    PIXELS_PER_METER, Physics,
     entity::{
         Entity, EntityKind,
-        tile::{EntityTileData, TileDirection, TileKind, TileKindKey, TileMaterial, TileShapeKind},
+        tile::{EntityTileData, TileDirection, TileKindKey, TileMaterial},
     },
 };
 
@@ -20,51 +20,23 @@ impl World {
     pub fn new() -> Self {
         let mut physics = Physics::new();
 
-        let hull = physics.tiles.inner.insert(TileKind::new(
-            TileShapeKind::Rect1x1,
-            vec![(
-                point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
-                Cuboid::new(vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS / 2.0].into()),
-            )],
-            TileGrid::default(),
-        ));
+        let hull = physics
+            .tiles
+            .inner
+            .insert(toml::de::from_str(include_str!("../resources/tiles/hull.toml")).unwrap());
 
-        let big_hull = physics.tiles.inner.insert(TileKind::new(
-            TileShapeKind::Rect2x1,
-            vec![(
-                point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0],
-                Cuboid::new(vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0].into()),
-            )],
-            TileGrid::default(),
-        ));
+        let big_hull = physics
+            .tiles
+            .inner
+            .insert(toml::de::from_str(include_str!("../resources/tiles/big_hull.toml")).unwrap());
 
-        let straight_pipe = physics.tiles.inner.insert(TileKind::new(
-            TileShapeKind::Rect1x1,
-            vec![(
-                point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
-                Cuboid::new(vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS / 4.0].into()),
-            )],
-            TileGrid::default(),
-        ));
+        let straight_pipe = physics.tiles.inner.insert(
+            toml::de::from_str(include_str!("../resources/tiles/straight_pipe.toml")).unwrap(),
+        );
 
-        let corner_pipe = physics.tiles.inner.insert(TileKind::new(
-            TileShapeKind::Rect1x1,
-            vec![
-                (
-                    point![TILE_SIZE_PIXELS + 3.0, TILE_SIZE_PIXELS] / 2.0,
-                    Cuboid::new(
-                        vector![TILE_SIZE_PIXELS / 2.0 - 1.5, TILE_SIZE_PIXELS / 4.0].into(),
-                    ),
-                ),
-                (
-                    point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS + 3.0] / 2.0,
-                    Cuboid::new(
-                        vector![TILE_SIZE_PIXELS / 4.0, TILE_SIZE_PIXELS / 2.0 - 1.5].into(),
-                    ),
-                ),
-            ],
-            TileGrid::default(),
-        ));
+        let corner_pipe = physics.tiles.inner.insert(
+            toml::de::from_str(include_str!("../resources/tiles/corner_pipe.toml")).unwrap(),
+        );
 
         let mut insert_entity =
             |kind, position, mass, extra: &[(TileIndex, TileKindKey, TileDirection)]| {

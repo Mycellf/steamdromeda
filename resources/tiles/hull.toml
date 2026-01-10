@@ -1,0 +1,14 @@
+name = "hull"
+display = "Hull"
+shape = "Rect1x1"
+
+[[collider]]
+min = [0, 0]
+size = [8, 8]
+
+[[connections]]
+tile = [0, 0]
+right = "Generic"
+up = "Generic"
+left = "Generic"
+down = "Generic"

@@ -1,0 +1,19 @@
+name = "big_hull"
+display = "Big Hull"
+shape = "Rect2x1"
+
+[[collider]]
+min = [0, 0]
+size = [16, 8]
+
+[[connections]]
+tile = [0, 0]
+up = "Generic"
+left = "Generic"
+down = "Generic"
+
+[[connections]]
+tile = [1, 0]
+right = "Generic"
+up = "Generic"
+down = "Generic"

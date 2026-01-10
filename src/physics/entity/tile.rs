@@ -1,3 +1,5 @@
+pub mod deserialize;
+
 use std::ops::{Index, IndexMut};
 
 use miscellaneous_grids::{
@@ -8,6 +10,7 @@ use miscellaneous_grids::{
 };
 use nalgebra::{Isometry2, Point2, Scalar, UnitComplex, Vector2, point, vector};
 use rapier2d_f64::prelude::Cuboid;
+use serde::Deserialize;
 use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
 use crate::physics::{Real, TILE_SIZE_PIXELS, bounding_box::BoundingBox};
@@ -37,8 +40,12 @@ impl TileKindSet {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "deserialize::TileKindDeserialize")]
 pub struct TileKind {
+    pub name: String,
+    pub display: String,
+
     pub shape: TileShapeKind,
     pub colliders: Vec<(Point2<Real>, Cuboid)>,
 
@@ -50,18 +57,6 @@ new_small_key_type! {
 }
 
 impl TileKind {
-    pub fn new(
-        shape: TileShapeKind,
-        colliders: Vec<(Point2<Real>, Cuboid)>,
-        connections: TileGrid<TileDirectionSet<TileConnection>>,
-    ) -> Self {
-        Self {
-            shape,
-            colliders,
-            connections,
-        }
-    }
-
     pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
         EntityTileShape {
             kind: key,
@@ -71,9 +66,10 @@ impl TileKind {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 pub enum TileConnection {
     Generic,
+    AlwaysTransfersFlux,
     Fluid,
     AlternateFluid,
 }
@@ -124,9 +120,7 @@ pub enum TileMaterial {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct TileDirectionSet<T> {
-    values: [Option<T>; 4],
-}
+pub struct TileDirectionSet<T>(pub [Option<T>; 4]);
 
 impl<T> Default for TileDirectionSet<T> {
     fn default() -> Self {
@@ -136,21 +130,17 @@ impl<T> Default for TileDirectionSet<T> {
 
 impl<T: 'static> Empty for TileDirectionSet<T> {
     fn empty() -> &'static Self {
-        &Self {
-            values: [None, None, None, None],
-        }
+        &Self([None, None, None, None])
     }
 
     fn is_empty(&self) -> bool {
-        self.values.iter().any(Option::is_none)
+        self.0.iter().any(Option::is_none)
     }
 }
 
 impl<T> TileDirectionSet<T> {
     pub const fn new() -> Self {
-        Self {
-            values: [None, None, None, None],
-        }
+        Self([None, None, None, None])
     }
 }
 
@@ -158,13 +148,13 @@ impl<T> Index<TileDirection> for TileDirectionSet<T> {
     type Output = Option<T>;
 
     fn index(&self, index: TileDirection) -> &Self::Output {
-        &self.values[index as usize]
+        &self.0[index as usize]
     }
 }
 
 impl<T> IndexMut<TileDirection> for TileDirectionSet<T> {
     fn index_mut(&mut self, index: TileDirection) -> &mut Self::Output {
-        &mut self.values[index as usize]
+        &mut self.0[index as usize]
     }
 }
 
@@ -200,6 +190,15 @@ impl TileDirection {
             TileDirection::Default => TileDirection::Flipped,
             TileDirection::CounterClockwise => TileDirection::Clockwise,
             TileDirection::Flipped => TileDirection::Default,
+            TileDirection::Clockwise => TileDirection::CounterClockwise,
+        }
+    }
+
+    pub fn inverse(self) -> Self {
+        match self {
+            TileDirection::Default => TileDirection::Default,
+            TileDirection::CounterClockwise => TileDirection::Clockwise,
+            TileDirection::Flipped => TileDirection::Flipped,
             TileDirection::Clockwise => TileDirection::CounterClockwise,
         }
     }
@@ -306,7 +305,7 @@ impl TileDirection {
 // The constructor for rectangles uses std::mem::transmute,
 // so dead code analysis will miss most of them.
 #[allow(unused)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Deserialize)]
 pub enum TileShapeKind {
     Rect1x1 = 0,
     Rect2x1,
