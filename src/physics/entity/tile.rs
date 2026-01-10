@@ -57,6 +57,42 @@ pub enum TileDirection {
 }
 
 impl TileDirection {
+    pub fn rotate_by(self, rhs: TileDirection) -> Self {
+        match rhs {
+            TileDirection::Default => self,
+            TileDirection::CounterClockwise => self.rotate_counter_clockwise(),
+            TileDirection::Flipped => self.flip(),
+            TileDirection::Clockwise => self.rotate_clockwise(),
+        }
+    }
+
+    pub fn rotate_counter_clockwise(self) -> Self {
+        match self {
+            TileDirection::Default => TileDirection::CounterClockwise,
+            TileDirection::CounterClockwise => TileDirection::Flipped,
+            TileDirection::Flipped => TileDirection::Clockwise,
+            TileDirection::Clockwise => TileDirection::Default,
+        }
+    }
+
+    pub fn flip(self) -> Self {
+        match self {
+            TileDirection::Default => TileDirection::Flipped,
+            TileDirection::CounterClockwise => TileDirection::Clockwise,
+            TileDirection::Flipped => TileDirection::Default,
+            TileDirection::Clockwise => TileDirection::CounterClockwise,
+        }
+    }
+
+    pub fn rotate_clockwise(self) -> Self {
+        match self {
+            TileDirection::Default => TileDirection::Clockwise,
+            TileDirection::CounterClockwise => TileDirection::Default,
+            TileDirection::Flipped => TileDirection::CounterClockwise,
+            TileDirection::Clockwise => TileDirection::Flipped,
+        }
+    }
+
     pub fn rotate_point_about_origin(self, point: Point2<Real>) -> Point2<Real> {
         match self {
             TileDirection::Default => point,
