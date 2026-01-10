@@ -1,10 +1,10 @@
 use macroquad::input::{KeyCode, MouseButton};
 use miscellaneous_grids::TileIndex;
 use nalgebra::{Point2, Vector2, point, vector};
-use rapier2d_f64::parry::shape::Cuboid;
+use rapier2d_f64::{parry::shape::Cuboid, prelude::PrismaticJointBuilder};
 
 use crate::physics::{
-    Entity, EntityKey, EntityKind, EntityTileData, Physics, TILE_SIZE_PIXELS, TileDirection,
+    Entity, EntityKind, EntityTileData, PIXELS_PER_METER, Physics, TILE_SIZE_PIXELS, TileDirection,
     TileKind, TileKindKey, TileMaterial, TileShapeKind,
 };
 
@@ -89,14 +89,16 @@ impl World {
 
                 entity.tiles.shrink_to_fit();
 
+                entity.update_colliders(&mut physics.rapier, &physics.tiles);
+
                 physics.entities.insert(entity)
             };
 
-        insert_entity(EntityKind::Fixed, point![-16.0, -96.0], 1.0, &[]);
+        insert_entity(EntityKind::Fixed, point![-16.0, 96.0], 1.0, &[]);
         for i in 0..5 {
             insert_entity(
                 EntityKind::Dynamic,
-                point![-36.0, -(64.0 - i as f64 * 16.0)],
+                point![-36.0, 64.0 - i as f64 * 16.0],
                 1.0,
                 &[],
             );
@@ -105,24 +107,17 @@ impl World {
         for i in 0..5 {
             insert_entity(
                 EntityKind::Dynamic,
-                point![36.0, -(64.0 - i as f64 * 16.0)],
+                point![36.0, 64.0 - i as f64 * 16.0],
                 1.0,
                 &[],
             );
         }
 
-        // entity.velocity = vector![16.0, -16.0];
-        insert_entity(EntityKind::Dynamic, point![-128.0, 0.0], 1.0, &[]);
+        let key_a = insert_entity(EntityKind::Dynamic, point![-68.0, -128.0], 1.0, &[]);
 
-        // entity.velocity = vector![0.0, 0.0];
-        // entity.force = vector![0.0, -10.0];
-        let key_a = insert_entity(EntityKind::Dynamic, point![-68.0, 128.0], 1.0, &[]);
-
-        // entity.velocity = vector![0.0, 0.0];
-        // entity.force = vector![0.0, -512.0];
         let key_b = insert_entity(
             EntityKind::Dynamic,
-            point![-8.0, 128.0],
+            point![-8.0, -128.0],
             1.0,
             &[
                 (point![3, 1], big_hull, TileDirection::Default),
@@ -130,8 +125,17 @@ impl World {
                 (point![7, 1], big_hull, TileDirection::Default),
             ],
         );
+        physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body]
+            .add_force(vector![0.0, 512.0 * PIXELS_PER_METER].into(), true);
 
-        // physics.add_constraint(key_a, key_b, 0.0, Ordering::Equal, Axis::Vertical);
+        physics.rapier.impulse_joints.insert(
+            physics.entities[key_a].rigid_body,
+            physics.entities[key_b].rigid_body,
+            PrismaticJointBuilder::new(vector![1.0, 0.0].into())
+                .local_anchor1(point![0.0, 0.0].into())
+                .local_anchor2(point![0.0, 0.0].into()),
+            true,
+        );
 
         Self {
             physics,

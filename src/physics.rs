@@ -4,8 +4,11 @@ use miscellaneous_grids::{
     multi_tile_grid::{IndexedTile, MultiTileGrid, TileShape},
     tile_rect::TileRect,
 };
-use nalgebra::{Point2, Vector2, point, vector};
-use rapier2d_f64::prelude::{Cuboid, IntegrationParameters, RigidBodyBuilder, RigidBodyHandle};
+use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};
+use rapier2d_f64::prelude::{
+    ColliderBuilder, ColliderHandle, Cuboid, IntegrationParameters, MassProperties,
+    RigidBodyBuilder, RigidBodyHandle, SharedShape,
+};
 use slotmap::{SlotMap, new_key_type};
 use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
@@ -53,6 +56,7 @@ pub struct Entity {
     pub kind: EntityKind,
 
     pub rigid_body: RigidBodyHandle,
+    pub collider: Option<ColliderHandle>,
 
     /// Units = kilograms
     pub mass: Real,
@@ -88,6 +92,7 @@ impl Entity {
                 .additional_mass(mass)
                 .lock_rotations(),
             ),
+            collider: None,
 
             mass,
         }
@@ -96,6 +101,67 @@ impl Entity {
     pub fn step_before(&mut self) {}
 
     pub fn step_after(&mut self) {}
+
+    pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
+        let mut shapes = Vec::new();
+
+        for IndexedTile { shape, origin, .. } in self.tiles.iter() {
+            let Some(tile_kind) = tiles.inner.get(shape.kind) else {
+                continue;
+            };
+
+            let origin = origin - shape.shape.offset();
+            let local_origin = origin.map(|x| x as Real * TILE_SIZE_PIXELS);
+            let tile_bounds = shape
+                .shape
+                .bounds()
+                .size
+                .map(|x| x as Real * TILE_SIZE_PIXELS);
+
+            let mut transform = Isometry2::from_parts(
+                local_origin.into(),
+                UnitComplex::from_cos_sin_unchecked(1.0, 0.0),
+            );
+
+            transform *= shape
+                .direction
+                .transform_of_rotation_into_bounds(tile_bounds);
+
+            for &(shape_origin, cuboid) in &tile_kind.colliders {
+                let shape_transform = Isometry2::from_parts(
+                    shape_origin.into(),
+                    UnitComplex::from_cos_sin_unchecked(1.0, 0.0),
+                );
+
+                shapes.push((
+                    (transform * shape_transform).into(),
+                    SharedShape::new(cuboid),
+                ));
+            }
+        }
+
+        if let Some(collider) = self.collider {
+            rapier.colliders.remove(
+                collider,
+                &mut rapier.island_manager,
+                &mut rapier.rigid_bodies,
+                true,
+            );
+        }
+
+        if shapes.is_empty() {
+            self.collider = None;
+        } else {
+            let new_collider = ColliderBuilder::compound(shapes)
+                .mass_properties(MassProperties::new(point![0.0, 0.0].into(), 0.0, 0.0));
+
+            self.collider = Some(rapier.colliders.insert_with_parent(
+                new_collider,
+                self.rigid_body,
+                &mut rapier.rigid_bodies,
+            ));
+        }
+    }
 
     pub fn world_bounding_box(&self, rapier: &RapierInfo) -> BoundingBox {
         self.local_bounding_box_to_world(rapier, self.local_bounding_box())
@@ -285,6 +351,40 @@ impl TileDirection {
             TileDirection::Default | TileDirection::Flipped => size,
             TileDirection::CounterClockwise | TileDirection::Clockwise => vector![size.y, size.x],
         }
+    }
+
+    pub fn into_rotation(self) -> UnitComplex<Real> {
+        match self {
+            TileDirection::Default => UnitComplex::from_cos_sin_unchecked(1.0, 0.0),
+            TileDirection::CounterClockwise => UnitComplex::from_cos_sin_unchecked(0.0, 1.0),
+            TileDirection::Flipped => UnitComplex::from_cos_sin_unchecked(-1.0, 0.0),
+            TileDirection::Clockwise => UnitComplex::from_cos_sin_unchecked(0.0, -1.0),
+        }
+    }
+
+    pub fn transform_of_rotation_within_bounds(self, size: Vector2<Real>) -> Isometry2<Real> {
+        let rotation = self.into_rotation();
+        let translation = match self {
+            TileDirection::Default => vector![0.0, 0.0],
+            TileDirection::CounterClockwise => vector![size.y, 0.0],
+            TileDirection::Flipped => size,
+            TileDirection::Clockwise => vector![0.0, size.x],
+        };
+
+        Isometry2::from_parts(translation.into(), rotation)
+    }
+
+    /// Like `TileDirection::transform_of_rotation_within_bounds` but takes the already rotated size.
+    pub fn transform_of_rotation_into_bounds(self, size: Vector2<Real>) -> Isometry2<Real> {
+        let rotation = self.into_rotation();
+        let translation = match self {
+            TileDirection::Default => vector![0.0, 0.0],
+            TileDirection::CounterClockwise => vector![size.x, 0.0],
+            TileDirection::Flipped => size,
+            TileDirection::Clockwise => vector![0.0, size.y],
+        };
+
+        Isometry2::from_parts(translation.into(), rotation)
     }
 }
 
