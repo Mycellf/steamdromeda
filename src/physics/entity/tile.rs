@@ -1,5 +1,12 @@
-use miscellaneous_grids::{TileIndexOffset, multi_tile_grid::TileShape, tile_rect::TileRect};
-use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};
+use std::ops::{Index, IndexMut};
+
+use miscellaneous_grids::{
+    TileIndexOffset,
+    multi_tile_grid::TileShape,
+    tile_grid::{Empty, TileGrid},
+    tile_rect::TileRect,
+};
+use nalgebra::{Isometry2, Point2, Scalar, UnitComplex, Vector2, point, vector};
 use rapier2d_f64::prelude::Cuboid;
 use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
@@ -33,8 +40,9 @@ impl TileKindSet {
 #[derive(Clone, Debug)]
 pub struct TileKind {
     pub shape: TileShapeKind,
-    /// Ordered default, ccw, flipped, cw
     pub colliders: Vec<(Point2<Real>, Cuboid)>,
+
+    pub connections: TileGrid<TileDirectionSet<TileConnection>>,
 }
 
 new_small_key_type! {
@@ -42,8 +50,16 @@ new_small_key_type! {
 }
 
 impl TileKind {
-    pub fn new(shape: TileShapeKind, colliders: Vec<(Point2<Real>, Cuboid)>) -> Self {
-        Self { shape, colliders }
+    pub fn new(
+        shape: TileShapeKind,
+        colliders: Vec<(Point2<Real>, Cuboid)>,
+        connections: TileGrid<TileDirectionSet<TileConnection>>,
+    ) -> Self {
+        Self {
+            shape,
+            colliders,
+            connections,
+        }
     }
 
     pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
@@ -53,6 +69,12 @@ impl TileKind {
             direction,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TileConnection {
+    Generic,
+    Fluid,
 }
 
 const ENTRY_SIZE: usize = 8;
@@ -100,6 +122,51 @@ pub enum TileMaterial {
     ///
     /// Steel components can also reach higher temperatures before they stop working.
     Steel,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TileDirectionSet<T> {
+    values: [Option<T>; 4],
+}
+
+impl<T> Default for TileDirectionSet<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T: 'static> Empty for TileDirectionSet<T> {
+    fn empty() -> &'static Self {
+        &Self {
+            values: [None, None, None, None],
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.values.iter().any(Option::is_none)
+    }
+}
+
+impl<T> TileDirectionSet<T> {
+    pub const fn new() -> Self {
+        Self {
+            values: [None, None, None, None],
+        }
+    }
+}
+
+impl<T> Index<TileDirection> for TileDirectionSet<T> {
+    type Output = Option<T>;
+
+    fn index(&self, index: TileDirection) -> &Self::Output {
+        &self.values[index as usize]
+    }
+}
+
+impl<T> IndexMut<TileDirection> for TileDirectionSet<T> {
+    fn index_mut(&mut self, index: TileDirection) -> &mut Self::Output {
+        &mut self.values[index as usize]
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -154,6 +221,16 @@ impl TileDirection {
             TileDirection::Flipped => -point,
             TileDirection::Clockwise => point![point.y, -point.x],
         }
+    }
+
+    pub fn offset<T: From<i8> + Scalar>(self) -> Vector2<T> {
+        match self {
+            TileDirection::Default => vector![1, 0],
+            TileDirection::CounterClockwise => vector![0, 1],
+            TileDirection::Flipped => vector![-1, 0],
+            TileDirection::Clockwise => vector![0, -1],
+        }
+        .map(|x| x.into())
     }
 
     /// Rotates a point within a rectangle with origin at 0, 0 extending in the positive

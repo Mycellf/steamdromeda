@@ -1,5 +1,5 @@
 use macroquad::input::{KeyCode, MouseButton};
-use miscellaneous_grids::TileIndex;
+use miscellaneous_grids::{TileIndex, tile_grid::TileGrid};
 use nalgebra::{Point2, Vector2, point, vector};
 use rapier2d_f64::{parry::shape::Cuboid, prelude::PrismaticJointBuilder};
 
@@ -26,6 +26,7 @@ impl World {
                 point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
                 Cuboid::new(vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS / 2.0].into()),
             )],
+            TileGrid::default(),
         ));
 
         let big_hull = physics.tiles.inner.insert(TileKind::new(
@@ -34,6 +35,7 @@ impl World {
                 point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0],
                 Cuboid::new(vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS / 2.0].into()),
             )],
+            TileGrid::default(),
         ));
 
         let straight_pipe = physics.tiles.inner.insert(TileKind::new(
@@ -42,6 +44,7 @@ impl World {
                 point![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 2.0,
                 Cuboid::new(vector![TILE_SIZE_PIXELS / 2.0, TILE_SIZE_PIXELS / 4.0].into()),
             )],
+            TileGrid::default(),
         ));
 
         let corner_pipe = physics.tiles.inner.insert(TileKind::new(
@@ -58,6 +61,7 @@ impl World {
                     Cuboid::new(vector![TILE_SIZE_PIXELS / 4.0, 1.0].into()),
                 ),
             ],
+            TileGrid::default(),
         ));
 
         let mut insert_entity =
