@@ -43,8 +43,11 @@ pub enum TileMaterial {
     /// The least abundant material, parts made with it can be placed on kinetic components and
     /// transfer flux to any other parts they touch.
     Electrum,
-    /// THe second most abundant material, parts made with it cannot be placed on kinetic
-    /// components and are much heavier but also retain heat far better.
+    /// The second most abundant material, parts made with it cannot be placed on kinetic
+    /// components and are much heavier but also retain heat far better. (other materials have a
+    /// strong dropoff in stored heat as they get warmer)
+    ///
+    /// Steel components can also reach higher temperatures before they stop working.
     Steel,
 }
 
