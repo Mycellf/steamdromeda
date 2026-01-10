@@ -4,8 +4,11 @@ use nalgebra::{Point2, Vector2, point, vector};
 use rapier2d_f64::{parry::shape::Cuboid, prelude::PrismaticJointBuilder};
 
 use crate::physics::{
-    Entity, EntityKind, EntityTileData, PIXELS_PER_METER, Physics, TILE_SIZE_PIXELS, TileDirection,
-    TileKind, TileKindKey, TileMaterial, TileShapeKind,
+    PIXELS_PER_METER, Physics, TILE_SIZE_PIXELS,
+    entity::{
+        Entity, EntityKind,
+        tile::{EntityTileData, TileDirection, TileKind, TileKindKey, TileMaterial, TileShapeKind},
+    },
 };
 
 pub struct World {

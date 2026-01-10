@@ -1,0 +1,358 @@
+use miscellaneous_grids::{TileIndexOffset, multi_tile_grid::TileShape, tile_rect::TileRect};
+use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};
+use rapier2d_f64::prelude::Cuboid;
+use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
+
+use crate::physics::{Real, TILE_SIZE_PIXELS, bounding_box::BoundingBox};
+
+const _ENTRY_SIZE: usize = std::mem::size_of::<_EntryReference>();
+
+enum _EntryReference {
+    Empty,
+    Origin((EntityTileData, EntityTileShape)),
+    Offset(Vector2<i8>),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct EntityTileData {
+    // Units are degrees kelvin
+    pub material: TileMaterial,
+    pub temperature: u16,
+    pub animation_frame: u8,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct EntityTileShape {
+    pub kind: TileKindKey,
+    pub shape: TileShapeKind,
+    pub direction: TileDirection,
+}
+
+/// Because the properties of these are not physically accurate, their names should not be visible
+/// to the player.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TileMaterial {
+    /// The most abundant material, parts made with it cannot be placed on kinetic components.
+    Copper,
+    /// The third most abundant material, parts made with it can be placed on kinetic components
+    /// but have a worse cold tolerance.
+    Brass,
+    /// Used in place of bronze in some cases to indicate that a part can transfer flux in some
+    /// cases but not all.
+    ElectrumTransition,
+    /// The least abundant material, parts made with it can be placed on kinetic components and
+    /// transfer flux to any other parts they touch.
+    Electrum,
+    /// THe second most abundant material, parts made with it cannot be placed on kinetic
+    /// components and are much heavier but also retain heat far better.
+    Steel,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TileDirection {
+    Default = 0,
+    CounterClockwise,
+    Flipped,
+    Clockwise,
+}
+
+impl TileDirection {
+    pub fn rotate_point_about_origin(self, point: Point2<Real>) -> Point2<Real> {
+        match self {
+            TileDirection::Default => point,
+            TileDirection::CounterClockwise => point![-point.y, point.x],
+            TileDirection::Flipped => -point,
+            TileDirection::Clockwise => point![point.y, -point.x],
+        }
+    }
+
+    /// Rotates a point within a rectangle with origin at 0, 0 extending in the positive
+    /// directions. The given size is the size of the area before the rotation.
+    pub fn rotate_point_within_bounds(
+        self,
+        bounds: Vector2<Real>,
+        point: Point2<Real>,
+    ) -> Point2<Real> {
+        match self {
+            TileDirection::Default => point,
+            TileDirection::CounterClockwise => point![-point.y + bounds.y, point.x],
+            TileDirection::Flipped => -point + bounds,
+            TileDirection::Clockwise => point![point.y, -point.x + bounds.x],
+        }
+    }
+
+    /// Like `TileDirection::rotate_point_within_bounds` but takes the already rotated size.
+    pub fn rotate_point_into_bounds(
+        self,
+        bounds: Vector2<Real>,
+        point: Point2<Real>,
+    ) -> Point2<Real> {
+        match self {
+            TileDirection::Default => point,
+            TileDirection::CounterClockwise => point![-point.y + bounds.x, point.x],
+            TileDirection::Flipped => -point + bounds,
+            TileDirection::Clockwise => point![point.y, -point.x + bounds.y],
+        }
+    }
+
+    pub fn rotate_bounds(self, size: Vector2<Real>) -> Vector2<Real> {
+        match self {
+            TileDirection::Default | TileDirection::Flipped => size,
+            TileDirection::CounterClockwise | TileDirection::Clockwise => vector![size.y, size.x],
+        }
+    }
+
+    pub fn into_rotation(self) -> UnitComplex<Real> {
+        match self {
+            TileDirection::Default => UnitComplex::from_cos_sin_unchecked(1.0, 0.0),
+            TileDirection::CounterClockwise => UnitComplex::from_cos_sin_unchecked(0.0, 1.0),
+            TileDirection::Flipped => UnitComplex::from_cos_sin_unchecked(-1.0, 0.0),
+            TileDirection::Clockwise => UnitComplex::from_cos_sin_unchecked(0.0, -1.0),
+        }
+    }
+
+    pub fn transform_of_rotation_within_bounds(self, size: Vector2<Real>) -> Isometry2<Real> {
+        let rotation = self.into_rotation();
+        let translation = match self {
+            TileDirection::Default => vector![0.0, 0.0],
+            TileDirection::CounterClockwise => vector![size.y, 0.0],
+            TileDirection::Flipped => size,
+            TileDirection::Clockwise => vector![0.0, size.x],
+        };
+
+        Isometry2::from_parts(translation.into(), rotation)
+    }
+
+    /// Like `TileDirection::transform_of_rotation_within_bounds` but takes the already rotated size.
+    pub fn transform_of_rotation_into_bounds(self, size: Vector2<Real>) -> Isometry2<Real> {
+        let rotation = self.into_rotation();
+        let translation = match self {
+            TileDirection::Default => vector![0.0, 0.0],
+            TileDirection::CounterClockwise => vector![size.x, 0.0],
+            TileDirection::Flipped => size,
+            TileDirection::Clockwise => vector![0.0, size.y],
+        };
+
+        Isometry2::from_parts(translation.into(), rotation)
+    }
+}
+
+// The constructor for rectangles uses std::mem::transmute,
+// so dead code analysis will miss most of them.
+#[allow(unused)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum TileShapeKind {
+    Rect1x1 = 0,
+    Rect2x1,
+    Rect3x1,
+    Rect4x1,
+    Rect1x2,
+    Rect2x2,
+    Rect3x2,
+    Rect4x2,
+    Rect1x3,
+    Rect2x3,
+    Rect3x3,
+    Rect4x3,
+    Rect1x4,
+    Rect2x4,
+    Rect3x4,
+    Rect4x4,
+}
+
+impl TileShapeKind {
+    pub fn is_unit(self) -> bool {
+        self == Self::Rect1x1
+    }
+
+    pub fn is_rect(self) -> bool {
+        (self as usize) < 16
+    }
+
+    pub fn size(self) -> Vector2<usize> {
+        if self.is_rect() {
+            const WIDTH_MASK: u8 = 0b0011;
+            const HEIGHT_MASK: u8 = 0b1100;
+
+            const HEIGHT_OFFSET: usize = 2;
+
+            vector![
+                (self as u8 & WIDTH_MASK) as usize + 1,
+                ((self as u8 & HEIGHT_MASK) >> HEIGHT_OFFSET) as usize + 1,
+            ]
+        } else {
+            todo!()
+        }
+    }
+
+    pub fn pixel_size(self) -> Vector2<Real> {
+        self.size().map(|x| x as Real) * TILE_SIZE_PIXELS
+    }
+
+    pub fn offset(self) -> Vector2<isize> {
+        if self.is_rect() {
+            vector![0, 0]
+        } else {
+            todo!()
+        }
+    }
+
+    pub fn pixel_offset(self) -> Vector2<Real> {
+        self.offset().map(|x| x as Real) * TILE_SIZE_PIXELS
+    }
+
+    pub fn pixel_bounds(self) -> BoundingBox {
+        BoundingBox::new(Point2::from(self.pixel_offset()), self.pixel_size())
+    }
+
+    pub fn bounds(self) -> TileRect {
+        TileRect {
+            origin: -Point2::from(self.offset()),
+            size: self.size(),
+        }
+    }
+
+    pub fn area(self) -> usize {
+        if self.is_rect() {
+            self.size().product()
+        } else {
+            todo!()
+        }
+    }
+
+    pub fn rotate_by(mut self, rotation: TileDirection) -> Self {
+        for _ in 0..rotation as u8 {
+            self = self.rotate_counter_clockwise();
+        }
+
+        self
+    }
+
+    pub fn rotate_counter_clockwise(self) -> Self {
+        if self.is_rect() {
+            let size = self.size();
+            Self::rect_from_size(vector![size.y, size.x])
+                .expect("Existing bounds should be valid when flipped")
+        } else {
+            todo!()
+        }
+    }
+
+    pub fn rect_from_size(size: Vector2<usize>) -> Option<Self> {
+        const HEIGHT_OFFSET: usize = 2;
+
+        if size.x == 0 || size.x > 4 || size.y == 0 || size.y > 4 {
+            return None;
+        }
+
+        let width = size.x as u8 - 1;
+        let height = size.y as u8 - 1;
+
+        // SAFETY: All values within 0..=0xf are valid, which are exactly the values width and
+        // height will cover when compressed
+        Some(unsafe { std::mem::transmute::<u8, TileShapeKind>(width | (height << HEIGHT_OFFSET)) })
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TileShapeOffsets {
+    shape: TileShapeKind,
+    index: u8,
+}
+
+impl Iterator for TileShapeOffsets {
+    type Item = TileIndexOffset;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.index as usize + 1 < self.shape.area() {
+            let offset = if self.shape.is_rect() {
+                self.shape
+                    .bounds()
+                    .linear_index_to_tile_index(self.index as usize + 1)
+                    .expect("Linear index should be within the bounds of the shape")
+                    .coords
+            } else {
+                todo!()
+            };
+
+            self.index += 1;
+
+            Some(offset)
+        } else {
+            None
+        }
+    }
+}
+
+impl TileShape for TileShapeKind {
+    fn offsets(&self) -> impl Iterator<Item = TileIndexOffset> {
+        TileShapeOffsets {
+            shape: *self,
+            index: 0,
+        }
+    }
+
+    fn bounds_hint(&self) -> Option<TileRect> {
+        Some(self.bounds())
+    }
+}
+
+impl TileShape for EntityTileShape {
+    fn offsets(&self) -> impl Iterator<Item = TileIndexOffset> {
+        self.shape.offsets()
+    }
+
+    fn bounds_hint(&self) -> Option<TileRect> {
+        self.shape.bounds_hint()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TileKindSet {
+    pub inner: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
+}
+
+impl Default for TileKindSet {
+    fn default() -> Self {
+        Self {
+            inner: SmallSlotMap::default(),
+        }
+    }
+}
+
+impl TileKindSet {
+    pub fn get_tile_shape(
+        &self,
+        key: TileKindKey,
+        direction: TileDirection,
+    ) -> Option<EntityTileShape> {
+        let kind = self.inner.get(key)?;
+
+        Some(kind.tile_shape(key, direction))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TileKind {
+    pub shape: TileShapeKind,
+    /// Ordered default, ccw, flipped, cw
+    pub colliders: Vec<(Point2<Real>, Cuboid)>,
+}
+
+new_small_key_type! {
+    pub struct TileKindKey(u16);
+}
+
+impl TileKind {
+    pub fn new(shape: TileShapeKind, colliders: Vec<(Point2<Real>, Cuboid)>) -> Self {
+        Self { shape, colliders }
+    }
+
+    pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
+        EntityTileShape {
+            kind: key,
+            shape: self.shape.rotate_by(direction),
+            direction,
+        }
+    }
+}

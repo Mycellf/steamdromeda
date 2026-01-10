@@ -1,5 +1,4 @@
 pub(crate) mod physics;
-pub(crate) mod rapier_info;
 pub(crate) mod world;
 
 use macroquad::{

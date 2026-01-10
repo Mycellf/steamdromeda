@@ -1,0 +1,237 @@
+pub mod tile;
+
+use macroquad::color::Color;
+use miscellaneous_grids::{
+    multi_tile_grid::{IndexedTile, MultiTileGrid, TileShape},
+    tile_rect::TileRect,
+};
+use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point};
+use rapier2d_f64::prelude::{
+    ColliderBuilder, ColliderHandle, MassProperties, RigidBodyBuilder, RigidBodyHandle, SharedShape,
+};
+use slotmap::new_key_type;
+
+use crate::physics::{
+    Real, TILE_SIZE_PIXELS, TileKindSet,
+    bounding_box::BoundingBox,
+    entity::tile::{EntityTileData, EntityTileShape},
+    rapier_info::RapierInfo,
+};
+
+#[derive(Debug)]
+pub struct Entity {
+    pub tiles: MultiTileGrid<EntityTileData, EntityTileShape>,
+    pub kind: EntityKind,
+
+    pub rigid_body: RigidBodyHandle,
+    pub collider: Option<ColliderHandle>,
+
+    /// Units = kilograms
+    pub mass: Real,
+}
+
+new_key_type! {
+    pub struct EntityKey;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EntityKind {
+    Fixed,
+    Dynamic,
+}
+
+impl Entity {
+    pub fn new(
+        rapier: &mut RapierInfo,
+        kind: EntityKind,
+        position: Point2<Real>,
+        mass: Real,
+    ) -> Self {
+        Self {
+            tiles: MultiTileGrid::default(),
+            kind,
+
+            rigid_body: rapier.rigid_bodies.insert(
+                match kind {
+                    EntityKind::Fixed => RigidBodyBuilder::fixed(),
+                    EntityKind::Dynamic => RigidBodyBuilder::dynamic(),
+                }
+                .translation(position.into())
+                .additional_mass(mass)
+                .lock_rotations(),
+            ),
+            collider: None,
+
+            mass,
+        }
+    }
+
+    pub fn step_before(&mut self) {}
+
+    pub fn step_after(&mut self) {}
+
+    pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
+        let mut shapes = Vec::new();
+
+        for IndexedTile { shape, origin, .. } in self.tiles.iter() {
+            let Some(tile_kind) = tiles.inner.get(shape.kind) else {
+                continue;
+            };
+
+            let origin = origin - shape.shape.offset();
+            let local_origin = origin.map(|x| x as Real * TILE_SIZE_PIXELS);
+            let tile_bounds = shape
+                .shape
+                .bounds()
+                .size
+                .map(|x| x as Real * TILE_SIZE_PIXELS);
+
+            let mut transform = Isometry2::from_parts(
+                local_origin.into(),
+                UnitComplex::from_cos_sin_unchecked(1.0, 0.0),
+            );
+
+            transform *= shape
+                .direction
+                .transform_of_rotation_into_bounds(tile_bounds);
+
+            for &(shape_origin, cuboid) in &tile_kind.colliders {
+                let shape_transform = Isometry2::from_parts(
+                    shape_origin.into(),
+                    UnitComplex::from_cos_sin_unchecked(1.0, 0.0),
+                );
+
+                shapes.push((
+                    (transform * shape_transform).into(),
+                    SharedShape::new(cuboid),
+                ));
+            }
+        }
+
+        if let Some(collider) = self.collider {
+            rapier.colliders.remove(
+                collider,
+                &mut rapier.island_manager,
+                &mut rapier.rigid_bodies,
+                true,
+            );
+        }
+
+        if shapes.is_empty() {
+            self.collider = None;
+        } else {
+            let new_collider = ColliderBuilder::compound(shapes)
+                .mass_properties(MassProperties::new(point![0.0, 0.0].into(), 0.0, 0.0));
+
+            self.collider = Some(rapier.colliders.insert_with_parent(
+                new_collider,
+                self.rigid_body,
+                &mut rapier.rigid_bodies,
+            ));
+        }
+    }
+
+    pub fn world_bounding_box(&self, rapier: &RapierInfo) -> BoundingBox {
+        self.local_bounding_box_to_world(rapier, self.local_bounding_box())
+    }
+
+    pub fn local_bounding_box(&self) -> BoundingBox {
+        self.tile_rect_to_local(self.tiles.bounds())
+    }
+
+    pub fn tile_rect_to_local(&self, tile_rect: TileRect) -> BoundingBox {
+        BoundingBox::new(
+            tile_rect.min_corner().map(|x| x as Real) * TILE_SIZE_PIXELS,
+            tile_rect.size.map(|x| x as Real) * TILE_SIZE_PIXELS,
+        )
+    }
+
+    pub fn tile_rect_to_world(&self, rapier: &RapierInfo, tile_bounds: TileRect) -> BoundingBox {
+        self.local_bounding_box_to_world(rapier, self.tile_rect_to_local(tile_bounds))
+    }
+
+    pub fn world_bounding_box_to_local(
+        &self,
+        rapier: &RapierInfo,
+        bounding_box: BoundingBox,
+    ) -> BoundingBox {
+        bounding_box.map_corners_unchecked(|corner| self.world_point_to_local(rapier, corner))
+    }
+
+    pub fn local_bounding_box_to_world(
+        &self,
+        rapier: &RapierInfo,
+        bounding_box: BoundingBox,
+    ) -> BoundingBox {
+        bounding_box.map_corners_unchecked(|corner| self.local_point_to_world(rapier, corner))
+    }
+
+    pub fn world_point_to_local(&self, rapier: &RapierInfo, point: Point2<Real>) -> Point2<Real> {
+        point - Vector2::from(rapier.rigid_bodies[self.rigid_body].translation())
+    }
+
+    pub fn local_point_to_world(&self, rapier: &RapierInfo, point: Point2<Real>) -> Point2<Real> {
+        point + Vector2::from(rapier.rigid_bodies[self.rigid_body].translation())
+    }
+
+    pub fn draw(&self, rapier: &RapierInfo, tiles: &TileKindSet) {
+        for IndexedTile {
+            tile: _,
+            shape:
+                EntityTileShape {
+                    kind,
+                    shape,
+                    direction,
+                    ..
+                },
+            origin,
+        } in &self.tiles
+        {
+            let world_origin = Point2::from(rapier.rigid_bodies[self.rigid_body].translation())
+                + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
+
+            let Some(kind) = tiles.inner.get(*kind) else {
+                // This tile's kind is invalid, so just draw a rectangle over each of its tiles
+                for offset in shape.offsets() {
+                    let corner = world_origin + offset.map(|x| x as Real);
+
+                    macroquad::shapes::draw_rectangle(
+                        corner.x as f32,
+                        corner.y as f32,
+                        TILE_SIZE_PIXELS as f32,
+                        TILE_SIZE_PIXELS as f32,
+                        Color::new(1.0, 0.0, 0.0, 0.75),
+                    );
+                }
+
+                continue;
+            };
+
+            let collider = &kind.colliders;
+
+            let size = shape.bounds().size.map(|x| x as Real * TILE_SIZE_PIXELS);
+
+            for (i, &(offset, cuboid)) in collider.iter().enumerate() {
+                let half_extents = direction.rotate_bounds(Vector2::from(cuboid.half_extents));
+
+                let min_corner = world_origin
+                    + direction.rotate_point_into_bounds(size, offset).coords
+                    - half_extents;
+                let size = half_extents * 2.0;
+                let t = (i % 4) as f32 / 4.0;
+                let color = match self.kind {
+                    EntityKind::Dynamic => Color::new(1.0 - t, 0.0, 1.0, 1.0),
+                    EntityKind::Fixed => Color::new(0.0, 1.0 - t, 1.0, 1.0),
+                };
+                macroquad::shapes::draw_rectangle_lines(
+                    min_corner.x as f32,
+                    min_corner.y as f32,
+                    size.x as f32,
+                    size.y as f32,
+                    2.0,
+                    color,
+                );
+            }
+        }
+    }
+}
