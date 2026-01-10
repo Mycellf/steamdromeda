@@ -58,7 +58,7 @@ impl World {
                 .chain(extra.iter().copied())
                 {
                     entity.tiles.insert_tile_overwriting(
-                        position,
+                        position - physics.tiles.inner[kind].shape.offset(),
                         EntityTileData {
                             temperature: 0,
                             material: TileMaterial::Copper,
