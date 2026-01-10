@@ -294,12 +294,24 @@ pub struct EntityTileShape {
     pub direction: TileDirection,
 }
 
+/// Because the properties of these are not physically accurate, their names should not be visible
+/// to the player.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TileMaterial {
+    /// The most abundant material, parts made with it cannot be placed on kinetic components.
     Copper,
+    /// The third most abundant material, parts made with it can be placed on kinetic components
+    /// but have a worse cold tolerance.
     Brass,
+    /// Used in place of bronze in some cases to indicate that a part can transfer flux in some
+    /// cases but not all.
     ElectrumTransition,
+    /// The least abundant material, parts made with it can be placed on kinetic components and
+    /// transfer flux to any other parts they touch.
     Electrum,
+    /// THe second most abundant material, parts made with it cannot be placed on kinetic
+    /// components and are much heavier but also retain heat far better.
+    Steel,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

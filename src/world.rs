@@ -41,7 +41,7 @@ impl World {
             )],
         ));
 
-        let curved_pipe = physics.tiles.inner.insert(TileKind::new(
+        let corner_pipe = physics.tiles.inner.insert(TileKind::new(
             TileShapeKind::Rect1x1,
             vec![
                 (
@@ -69,8 +69,8 @@ impl World {
                     (point![2, 0], big_hull, TileDirection::CounterClockwise),
                     (point![0, 1], straight_pipe, TileDirection::Default),
                     (point![-1, 1], straight_pipe, TileDirection::Default),
-                    (point![-2, 1], curved_pipe, TileDirection::Clockwise),
-                    (point![-2, 0], curved_pipe, TileDirection::Default),
+                    (point![-2, 1], corner_pipe, TileDirection::Clockwise),
+                    (point![-2, 0], corner_pipe, TileDirection::Default),
                     (point![-1, 0], straight_pipe, TileDirection::Default),
                 ]
                 .into_iter()
