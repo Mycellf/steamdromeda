@@ -11,6 +11,7 @@ use crate::physics::{
 };
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TileKindDeserialize {
     name: String,
     display: String,
