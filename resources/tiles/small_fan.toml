@@ -2,6 +2,11 @@ name = "small_fan"
 display = "Small Fan"
 shape = "Rect1x1"
 
+texture.origin = [32, 0]
+
+materials = ["Copper", "Brass", "Electrum", "Steel"]
+mass = 12
+
 [[collider]]
 min = [0, 0]
 size = [6, 8]

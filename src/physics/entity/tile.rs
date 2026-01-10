@@ -101,7 +101,7 @@ pub struct EntityTileShape {
 
 /// Because the properties of these are not physically accurate, their names should not be visible
 /// to the player.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 pub enum TileMaterial {
     /// The most abundant material, parts made with it cannot be placed on kinetic components.
     Copper,

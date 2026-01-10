@@ -2,6 +2,11 @@ name = "piston_rod_attachment"
 display = "Piston Rod Attachment"
 shape = "Rect1x1"
 
+texture.origin = [136, 0]
+
+materials = ["Brass", "Electrum", "ElectrumTransition"]
+mass = 6
+
 [[collider]]
 min = [0, 2]
 size = [8, 4]

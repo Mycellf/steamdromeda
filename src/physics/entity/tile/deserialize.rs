@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use crate::physics::{
     Real,
-    entity::tile::{TileConnection, TileDirectionSet, TileKind, TileShapeKind},
+    entity::tile::{TileConnection, TileDirectionSet, TileKind, TileMaterial, TileShapeKind},
 };
 
 #[derive(Deserialize)]
@@ -15,13 +15,31 @@ use crate::physics::{
 pub struct TileKindDeserialize {
     name: String,
     display: String,
-
     shape: TileShapeKind,
+
+    texture: TextureDeserialize,
+
+    materials: Vec<TileMaterial>,
+    mass: u64,
 
     #[serde(rename = "collider")]
     colliders: Vec<ColliderDeserialize>,
 
     connections: Vec<ConnectionsDeserialize>,
+}
+
+#[derive(Deserialize)]
+pub struct TextureDeserialize {
+    #[serde(default = "bool_true")]
+    rotate: bool,
+    origin: [usize; 2],
+    ccw: Option<[usize; 2]>,
+    flipped: Option<[usize; 2]>,
+    cw: Option<[usize; 2]>,
+}
+
+fn bool_true() -> bool {
+    true
 }
 
 #[derive(Deserialize)]

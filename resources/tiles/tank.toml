@@ -2,6 +2,11 @@ name = "tank"
 display = "Tank"
 shape = "Rect2x2"
 
+texture.origin = [96, 0]
+
+materials = ["Copper", "Brass", "Electrum", "Steel"]
+mass = 48
+
 [[collider]]
 min = [0, 2]
 size = [14, 8]

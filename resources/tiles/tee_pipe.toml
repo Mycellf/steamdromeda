@@ -2,6 +2,11 @@ name = "tee_pipe"
 display = "Tee Pipe"
 shape = "Rect1x1"
 
+texture.origin = [72, 0]
+
+materials = ["Copper", "Brass", "Electrum", "Steel"]
+mass = 6
+
 [[collider]]
 min = [0, 2]
 size = [8, 4]

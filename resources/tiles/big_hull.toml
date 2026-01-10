@@ -2,6 +2,14 @@ name = "big_hull"
 display = "Big Hull"
 shape = "Rect2x1"
 
+texture.rotate = false
+texture.origin = [8, 0]
+texture.ccw = [24, 0]
+texture.cw = [24, 0]
+
+materials = ["Copper", "Brass", "Electrum", "Steel"]
+mass = 24
+
 [[collider]]
 min = [0, 0]
 size = [16, 8]

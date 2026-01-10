@@ -2,6 +2,11 @@ name = "piston_rod_end"
 display = "Piston Rod End"
 shape = "Rect1x1"
 
+texture.origin = [120, 0]
+
+materials = ["Brass", "Electrum"]
+mass = 6
+
 [[collider]]
 min = [0, 2]
 size = [8, 4]
