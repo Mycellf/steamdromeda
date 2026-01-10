@@ -36,6 +36,9 @@ impl Physics {
                 IntegrationParameters {
                     dt: UPDATE_DT,
                     length_unit: PIXELS_PER_METER,
+                    num_solver_iterations: 12,
+                    num_internal_pgs_iterations: 3,
+                    num_internal_stabilization_iterations: 3,
                     ..Default::default()
                 },
                 GRAVITY,
