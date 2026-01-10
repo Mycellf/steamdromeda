@@ -211,7 +211,7 @@ impl Entity {
 
             let size = shape.bounds().size.map(|x| x as Real * TILE_SIZE_PIXELS);
 
-            for (i, &(offset, cuboid)) in collider.iter().enumerate() {
+            for (i, &(offset, cuboid)) in collider.iter().enumerate().rev() {
                 let half_extents = direction.rotate_bounds(Vector2::from(cuboid.half_extents));
 
                 let min_corner = world_origin
