@@ -91,7 +91,7 @@ pub struct EntityTileData {
     pub material: TileMaterial,
     /// Units are degrees kelvin / 2
     pub temperature: u8,
-    pub animation_frame: u16,
+    pub animation_state: u16,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

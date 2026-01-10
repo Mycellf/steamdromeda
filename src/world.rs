@@ -88,7 +88,7 @@ impl World {
                         EntityTileData {
                             temperature: 0,
                             material: TileMaterial::Copper,
-                            animation_frame: 0,
+                            animation_state: 0,
                         },
                         physics.tiles.get_tile_shape(kind, direction).unwrap(),
                     );
