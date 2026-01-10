@@ -91,6 +91,7 @@ impl World {
                             temperature: 0,
                             material: TileMaterial::Copper,
                             animation_state: 0,
+                            collider_start: 0,
                         },
                         physics.tiles.get_tile_shape(kind, direction).unwrap(),
                     );

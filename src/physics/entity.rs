@@ -2,7 +2,7 @@ pub mod tile;
 
 use macroquad::color::Color;
 use miscellaneous_grids::{
-    multi_tile_grid::{IndexedTile, MultiTileGrid, TileShape},
+    multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, TileShape},
     tile_rect::TileRect,
 };
 use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point};
@@ -73,7 +73,12 @@ impl Entity {
     pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
         let mut shapes = Vec::new();
 
-        for IndexedTile { shape, origin, .. } in self.tiles.iter() {
+        for IndexedTileMut {
+            tile,
+            shape,
+            origin,
+        } in self.tiles.iter_mut()
+        {
             let Some(tile_kind) = tiles.inner.get(shape.kind) else {
                 continue;
             };
@@ -94,6 +99,8 @@ impl Entity {
             transform *= shape
                 .direction
                 .transform_of_rotation_into_bounds(tile_bounds);
+
+            tile.collider_start = shapes.len().try_into().expect("Too many colliders");
 
             for &(shape_origin, cuboid) in &tile_kind.colliders {
                 let shape_transform = Isometry2::from_parts(

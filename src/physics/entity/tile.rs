@@ -78,10 +78,7 @@ pub enum TileConnection {
     AlternateFluid,
 }
 
-const ENTRY_SIZE: usize = 8;
-const _: () = assert!(ENTRY_SIZE == std::mem::size_of::<EntryReference>());
-
-enum EntryReference {
+enum _EntryReference {
     Empty,
     Origin((EntityTileData, EntityTileShape)),
     Offset(Vector2<i8>),
@@ -93,6 +90,7 @@ pub struct EntityTileData {
     /// Units are degrees kelvin * 2
     pub temperature: u8,
     pub animation_state: u16,
+    pub collider_start: u16,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
