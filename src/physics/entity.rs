@@ -58,7 +58,8 @@ impl Entity {
                 }
                 .translation(position.into())
                 .additional_mass(mass)
-                .lock_rotations(),
+                .lock_rotations()
+                .ccd_enabled(true),
             ),
             collider: None,
 

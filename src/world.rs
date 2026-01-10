@@ -110,7 +110,7 @@ impl World {
         for i in 0..5 {
             insert_entity(
                 EntityKind::Dynamic,
-                point![36.0, 64.0 - i as f64 * 16.0],
+                point![36.0, 66.0 - i as f64 * 16.0],
                 1.0,
                 &[],
             );
