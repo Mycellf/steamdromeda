@@ -1,0 +1,24 @@
+name = "piston_ferring"
+display = "Piston Ferring"
+shape = "Rect1x1"
+
+[[collider]]
+min = [0, 0]
+size = [7, 1]
+
+[[collider]]
+min = [1, 1]
+size = [5, 1]
+
+[[collider]]
+min = [6, 1]
+size = [5, 1]
+
+[[collider]]
+min = [0, 7]
+size = [7, 1]
+
+[[connections]]
+tile = [0, 0]
+up = "Fluid"
+down = "Fluid"

@@ -1,0 +1,25 @@
+name = "big_fan"
+display = "Big Fan"
+shape = "Rect2x1"
+
+[[collider]]
+min = [0, 0]
+size = [10, 8]
+
+[[connections]]
+tile = [0, 0]
+up = "Fluid"
+left = "Generic"
+down = "Fluid"
+
+[[connections]]
+tile = [1, 0]
+right = "FanOutput"
+
+[[connections]]
+tile = [1, 1]
+right = "FanOutput"
+
+[[connections]]
+tile = [1, -1]
+right = "FanOutput"

@@ -1,0 +1,15 @@
+name = "piston_rod_end"
+display = "Piston Rod End"
+shape = "Rect1x1"
+
+[[collider]]
+min = [0, 2]
+size = [8, 4]
+
+[[collider]]
+min = [0, 1]
+size = [1, 6]
+
+[[connections]]
+tile = [0, 0]
+right = "Generic"

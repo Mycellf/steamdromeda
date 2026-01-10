@@ -1,0 +1,37 @@
+name = "tank"
+display = "Tank"
+shape = "Rect2x2"
+
+[[collider]]
+min = [0, 2]
+size = [14, 8]
+
+[[collider]]
+min = [2, 0]
+size = [8, 14]
+
+[[collider]]
+min = [2, 6]
+size = [14, 8]
+
+[[collider]]
+min = [6, 2]
+size = [8, 14]
+
+[[collider]]
+min = [4, 1]
+size = [8, 14]
+
+[[collider]]
+min = [1, 4]
+size = [14, 8]
+
+[[connections]]
+tile = [0, 0]
+left = "Fluid"
+down = "Fluid"
+
+[[connections]]
+tile = [1, 1]
+right = "Fluid"
+up = "Fluid"

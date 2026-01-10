@@ -1,0 +1,14 @@
+name = "small_fan"
+display = "Small Fan"
+shape = "Rect1x1"
+
+[[collider]]
+min = [0, 0]
+size = [6, 8]
+
+[[connections]]
+tile = [0, 0]
+right = "FanOutput"
+up = "Fluid"
+left = "Generic"
+down = "Fluid"

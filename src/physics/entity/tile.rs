@@ -72,6 +72,9 @@ pub enum TileConnection {
     AlwaysTransfersFlux,
     Fluid,
     AlternateFluid,
+    FanOutput,
+    JetOutput,
+    RocketOutput,
 }
 
 enum _EntryReference {
