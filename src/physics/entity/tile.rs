@@ -89,9 +89,9 @@ enum EntryReference {
 #[derive(Clone, Copy, Debug)]
 pub struct EntityTileData {
     pub material: TileMaterial,
-    /// Units are degrees kelvin * 16
-    pub temperature: u16,
-    pub animation_frame: u8,
+    /// Units are degrees kelvin / 2
+    pub temperature: u8,
+    pub animation_frame: u16,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
