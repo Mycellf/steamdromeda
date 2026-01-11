@@ -88,8 +88,10 @@ impl Camera {
             macroquad::window::screen_height(),
         );
 
-        crate::transform_between_rectangles(screen, world, point.map(|x| x as f32))
-            .map(|x| x as Real)
+        let result = crate::transform_between_rectangles(screen, world, point.map(|x| x as f32))
+            .map(|x| x as Real);
+
+        point![result.x, -result.y] + self.target.coords
     }
 
     pub fn screen_to_world_scale_factor(&self) -> Real {
