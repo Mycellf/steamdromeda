@@ -132,40 +132,44 @@ impl Entity {
                     } => {
                         const SPEED_MULTIPLE: u32 = 120u32.div_ceil(UPDATES_PER_SECOND as u32);
 
+                        let direction = element_direction.rotate_by(*tile_direction);
+                        let mut motion = -Vector2::from(rigid_body.linvel())
+                            .dot(&direction.offset())
+                            * *drag as Real
+                            / 100.0
+                            / PIXELS_PER_METER;
+
+                        let turn_speed = (*turn_speed as u32 * SPEED_MULTIPLE) as Real;
+
+                        if active {
+                            motion = motion.max(0.0);
+                            motion += turn_speed;
+                        }
+
+                        motion -= if active {
+                            macroquad::rand::gen_range(0.0, 1.0)
+                        } else {
+                            macroquad::rand::gen_range(0.0, 0.05)
+                        };
+
+                        motion = motion.clamp(-turn_speed, turn_speed * 2.0);
+
+                        let random_state = macroquad::rand::gen_range(1, 100);
+                        let mut integer_part = motion.abs().floor() as u32;
+                        let fractional_part = motion.abs().rem_euclid(1.0);
+                        if (fractional_part * 100.0) as u32 >= random_state {
+                            integer_part += 1;
+                        }
+
                         let mut state =
                             tile.get_animation_state(*data_start, kind.num_animation_bits());
 
                         state += kind.num_animation_states();
 
-                        if active {
-                            state += *turn_speed as u32 * SPEED_MULTIPLE;
-                        }
-
-                        let noise = if active { 50 } else { 3 };
-                        if macroquad::rand::gen_range(1, 100) <= noise {
-                            state -= SPEED_MULTIPLE;
-                        }
-
-                        if *drag != 0 {
-                            let direction = element_direction.rotate_by(*tile_direction);
-                            let motion = -Vector2::from(rigid_body.linvel())
-                                .dot(&direction.offset())
-                                * *drag as Real
-                                / 100.0
-                                / PIXELS_PER_METER;
-
-                            let random_state = macroquad::rand::gen_range(1, 100);
-                            let mut integer_part = motion.abs().floor() as u32;
-                            let fractional_part = motion.abs().rem_euclid(1.0);
-                            if (fractional_part * 100.0) as u32 >= random_state {
-                                integer_part += 1;
-                            }
-
-                            if motion > 0.0 {
-                                state += integer_part;
-                            } else {
-                                state -= integer_part;
-                            }
+                        if motion > 0.0 {
+                            state += integer_part;
+                        } else {
+                            state -= integer_part;
                         }
 
                         state %= kind.num_animation_states();

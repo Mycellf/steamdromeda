@@ -220,7 +220,7 @@ impl World {
             let target = &self.physics.entities[self.follow_target];
             let target_position = target.world_bounding_box(&self.physics.rapier).center();
 
-            self.camera.target = target_position;
+            self.camera.target = target_position.map(|x| x.round());
         } else {
             self.camera.target +=
                 self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
