@@ -98,7 +98,7 @@ pub struct TileElement {
 pub enum TileElementKind {
     FanBlade {
         radius: u8,
-        ms_per_turn: u16,
+        turn_speed: u8,
         direction: TileDirection,
     },
 }
@@ -115,9 +115,21 @@ pub enum TileFunctionKind {
 impl TileElementKind {
     pub const FAN_COLOR: Color = Color::from_hex(0x2c333c);
 
+    pub const FAN_MOTION_SUBSTEPS: u32 = 16;
+
     pub fn num_animation_bits(&self) -> u8 {
         match self {
-            TileElementKind::FanBlade { ms_per_turn, .. } => bits_to_represent(*ms_per_turn as u64),
+            TileElementKind::FanBlade { .. } => {
+                bits_to_represent(self.num_animation_states() as u64)
+            }
+        }
+    }
+
+    pub fn num_animation_states(&self) -> u32 {
+        match self {
+            TileElementKind::FanBlade { radius, .. } => {
+                *radius as u32 * Self::FAN_MOTION_SUBSTEPS * 2
+            }
         }
     }
 }
@@ -141,6 +153,20 @@ pub struct EntityTileData {
     pub temperature: u8,
     pub animation_state: u32,
     pub collider_start: u16,
+}
+
+impl EntityTileData {
+    pub fn get_animation_state(&self, start: u8, bits: u8) -> u32 {
+        let mask = u32::MAX >> (u32::BITS as u8 - bits);
+        (self.animation_state >> start) & mask
+    }
+
+    pub fn set_animation_state(&mut self, start: u8, bits: u8, state: u32) {
+        let mask = u32::MAX >> (u32::BITS as u8 - bits);
+
+        self.animation_state &= !(mask << start);
+        self.animation_state |= state << start;
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

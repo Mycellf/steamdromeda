@@ -8,15 +8,15 @@ materials = ["Copper", "Brass", "Electrum", "Steel"]
 mass = 2
 
 [[function]]
-kind.Booster = { "force" = 800, "direction" = "Flipped" }
+kind.Booster = { force = 800, direction = "Flipped" }
 
 [[element]]
 position = [13, 4]
-kind.FanBlade = { "radius" = 12, "ms_per_turn" = 1100, "direction" = "Default" }
+kind.FanBlade = { radius = 12, turn_speed = 12, direction = "Default" }
 
 [[element]]
 position = [15, 4]
-kind.FanBlade = { "radius" = 12, "ms_per_turn" = 1000, "direction" = "Default" }
+kind.FanBlade = { radius = 12, turn_speed = 16, direction = "Default" }
 
 [[collider]]
 min = [0, 0]
