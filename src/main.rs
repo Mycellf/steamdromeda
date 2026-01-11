@@ -38,9 +38,9 @@ async fn main() {
         mouse_position = get_mouse_position();
         let mouse_delta = mouse_position - last_mouse_position;
 
-        if mouse_delta != vector![0.0, 0.0] {
-            state.mouse_motion_event(mouse_position, mouse_delta);
-        }
+        // if mouse_delta != vector![0.0, 0.0] {
+        state.mouse_motion_event(mouse_position, mouse_delta);
+        // }
 
         for key in macroquad::input::get_keys_pressed() {
             state.key_down_event(key);

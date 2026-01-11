@@ -1,9 +1,4 @@
-use macroquad::{
-    camera::Camera2D,
-    color::Color,
-    math::Rect,
-    texture::{DrawTextureParams, FilterMode},
-};
+use macroquad::{camera::Camera2D, color::Color, math::Rect, texture::FilterMode};
 use nalgebra::{Point2, Vector2, point, vector};
 
 use crate::physics::Real;
@@ -21,7 +16,7 @@ impl Default for Camera {
         Self {
             inner: Camera2D::default(),
             target: point![0.0, 0.0],
-            screen_height: 8.0,
+            screen_height: 256.0,
             render_target_size: vector![0, 0],
         }
     }
@@ -55,31 +50,33 @@ impl Camera {
 
     pub fn finish_drawing(&mut self) {
         if let Some(render_target) = &self.inner.render_target {
-            macroquad::camera::set_default_camera();
+            let offset = self.subpixel_offset();
 
-            let pixel_size = 1.0 / self.screen_to_world_scale_factor();
+            let size = self.screen_size_pixels();
 
-            let size = self.render_target_size.map(|x| x as Real) * pixel_size;
+            let camera = Camera2D::from_display_rect(Rect {
+                x: offset.x as f32,
+                y: offset.y as f32,
+                w: size.x as f32,
+                h: size.y as f32,
+            });
 
-            let offset = -self.subpixel_offset() * pixel_size;
+            macroquad::camera::set_camera(&camera);
 
-            macroquad::texture::draw_texture_ex(
+            macroquad::texture::draw_texture(
                 &render_target.texture,
-                offset.x as f32,
-                (-offset.y - pixel_size) as f32,
+                0.0,
+                0.0,
                 Color::new(1.0, 1.0, 1.0, 1.0),
-                DrawTextureParams {
-                    dest_size: Some(size.map(|x| x as f32).into()),
-                    flip_y: true,
-                    ..Default::default()
-                },
             );
         }
 
         macroquad::camera::pop_camera_state();
     }
 
-    pub fn screen_to_world(&self, point: Point2<Real>) -> Point2<Real> {
+    pub fn screen_to_world(&self, mut point: Point2<Real>) -> Point2<Real> {
+        point.y = macroquad::window::screen_height() as Real - point.y;
+
         let world = self.screen_rect();
         let screen = Rect::new(
             0.0,
@@ -91,7 +88,7 @@ impl Camera {
         let result = crate::transform_between_rectangles(screen, world, point.map(|x| x as f32))
             .map(|x| x as Real);
 
-        point![result.x, -result.y] + self.target.coords
+        point![result.x, result.y]
     }
 
     pub fn screen_to_world_scale_factor(&self) -> Real {
@@ -99,14 +96,19 @@ impl Camera {
     }
 
     pub fn screen_rect(&self) -> Rect {
-        crate::rectangle_of_centered_camera(
+        let mut rectangle = crate::rectangle_of_centered_camera(
             vector![
                 macroquad::window::screen_width(),
                 macroquad::window::screen_height()
             ],
             point![0.0, 0.0],
             self.screen_height as f32,
-        )
+        );
+
+        rectangle.x += self.target.x as f32;
+        rectangle.y += self.target.y as f32;
+
+        rectangle
     }
 
     pub fn screen_size_pixels(&self) -> Vector2<Real> {

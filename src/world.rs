@@ -29,8 +29,9 @@ pub struct World {
 
     pub paused: bool,
     pub debug: bool,
-
     pub camera_input: Vector2<i8>,
+
+    pub mouse_position: Point2<Real>,
 }
 
 impl World {
@@ -200,6 +201,8 @@ impl World {
             paused: false,
             debug: false,
             camera_input: vector![0, 0],
+
+            mouse_position: point![0.0, 0.0],
         }
     }
 
@@ -208,9 +211,7 @@ impl World {
             self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
 
         if !self.paused {
-            let start = std::time::Instant::now();
             self.physics.step();
-            println!("{:?}", start.elapsed());
         }
     }
 
@@ -291,7 +292,9 @@ impl World {
 
     pub fn mouse_up(&mut self, _input: MouseButton, _position: Point2<f64>) {}
 
-    pub fn mouse_moved(&mut self, _position: Point2<f64>, _delta: Vector2<f64>) {}
+    pub fn mouse_moved(&mut self, position: Point2<f64>, _delta: Vector2<f64>) {
+        self.mouse_position = position;
+    }
 }
 
 fn set_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
