@@ -127,7 +127,8 @@ impl Entity {
                     TileElementKind::FanBlade {
                         radius: _,
                         turn_speed,
-                        direction: _,
+                        direction: element_direction,
+                        drag,
                     } => {
                         const SPEED_MULTIPLE: u32 = 120u32.div_ceil(UPDATES_PER_SECOND as u32);
 
@@ -139,10 +140,34 @@ impl Entity {
                         if active {
                             state += *turn_speed as u32 * SPEED_MULTIPLE;
                         }
+
                         let noise = if active { 50 } else { 3 };
                         if macroquad::rand::gen_range(1, 100) <= noise {
                             state -= SPEED_MULTIPLE;
                         }
+
+                        if *drag != 0 {
+                            let direction = element_direction.rotate_by(*tile_direction);
+                            let motion = -Vector2::from(rigid_body.linvel())
+                                .dot(&direction.offset())
+                                * *drag as Real
+                                / 100.0
+                                / PIXELS_PER_METER;
+
+                            let random_state = macroquad::rand::gen_range(1, 100);
+                            let mut integer_part = motion.abs().floor() as u32;
+                            let fractional_part = motion.abs().rem_euclid(1.0);
+                            if (fractional_part * 100.0) as u32 >= random_state {
+                                integer_part += 1;
+                            }
+
+                            if motion > 0.0 {
+                                state += integer_part;
+                            } else {
+                                state -= integer_part;
+                            }
+                        }
+
                         state %= kind.num_animation_states();
 
                         tile.set_animation_state(*data_start, kind.num_animation_bits(), state);
@@ -277,24 +302,19 @@ impl Entity {
                         radius: max_radius,
                         turn_speed: _,
                         direction: element_direction,
+                        drag: _,
                     } => {
                         let state = tile
                             .get_animation_state(*data_start, kind.num_animation_bits())
                             / TileElementKind::FAN_MOTION_SUBSTEPS;
 
                         let progress = if state < *max_radius as u32 {
-                            *max_radius as u32 - state
+                            *max_radius as u32 - state - 1
                         } else {
                             state - *max_radius as u32
                         };
 
                         let radius = (progress + 1) as Real;
-
-                        // let radius_proportion = (progress * TAU).cos().abs();
-                        //
-                        // let radius = (radius_proportion * *max_radius as Real)
-                        //     .ceil()
-                        //     .clamp(1.0, *max_radius as Real);
 
                         let direction = element_direction.rotate_by(*tile_direction);
                         let bounds = BoundingBox {

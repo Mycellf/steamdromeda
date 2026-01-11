@@ -100,6 +100,7 @@ pub enum TileElementKind {
         radius: u8,
         turn_speed: u8,
         direction: TileDirection,
+        drag: u8,
     },
 }
 
