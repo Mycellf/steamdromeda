@@ -12,8 +12,8 @@ min = [0, 2]
 size = [8, 4]
 
 [[collider]]
-min = [2, 2]
-size = [4, 6]
+min = [2, 3]
+size = [4, 5]
 
 [[connections]]
 tile = [0, 0]

@@ -20,7 +20,11 @@ kind.FanBlade = { "radius" = 12, "ms_per_turn" = 1000, "direction" = "Default" }
 
 [[collider]]
 min = [0, 0]
-size = [10, 8]
+size = [7, 8]
+
+[[collider]]
+min = [1, 1]
+size = [10, 6]
 
 [[connections]]
 tile = [0, 0]
