@@ -8,7 +8,7 @@ texture.ccw = [24, 0]
 texture.cw = [24, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]
-mass = 24
+mass = 2
 
 [[collider]]
 min = [0, 0]

@@ -5,7 +5,7 @@ shape = "Rect1x1"
 texture.origin = [32, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]
-mass = 12
+mass = 1
 
 [[element]]
 position = [7, 4]

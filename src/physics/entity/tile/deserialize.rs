@@ -11,8 +11,8 @@ use serde::Deserialize;
 use crate::physics::{
     Real,
     entity::tile::{
-        TileConnection, TileDirectionSet, TileElement, TileElementKind, TileKind, TileMaterial,
-        TileMaterialSet, TileShapeKind,
+        TileConnection, TileDirectionSet, TileElement, TileElementKind, TileFunction, TileKind,
+        TileMaterial, TileMaterialSet, TileShapeKind,
     },
 };
 
@@ -26,7 +26,10 @@ pub struct TileKindDeserialize {
     texture: TextureDeserialize,
 
     materials: Vec<TileMaterial>,
-    mass: u64,
+    mass: Real,
+
+    #[serde(rename = "function")]
+    functions: Option<Vec<TileFunction>>,
 
     #[serde(rename = "element")]
     elements: Option<Vec<TileElementDeserialize>>,
@@ -155,7 +158,9 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             textures,
 
             materials,
-            mass: deserialized.mass as Real,
+            mass: deserialized.mass,
+
+            functions: deserialized.functions.unwrap_or_default(),
 
             shape: deserialized.shape,
             elements,

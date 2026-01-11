@@ -5,7 +5,7 @@ shape = "Rect1x1"
 texture.origin = [64, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]
-mass = 6
+mass = 0.5
 
 [[collider]]
 min = [0, 2]

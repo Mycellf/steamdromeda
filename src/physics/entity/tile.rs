@@ -53,6 +53,8 @@ pub struct TileKind {
     pub materials: TileMaterialSet<Option<u8>>,
     pub mass: Real,
 
+    pub functions: Vec<TileFunction>,
+
     pub shape: TileShapeKind,
     pub elements: Vec<TileElement>,
     pub colliders: Vec<(Point2<Real>, Cuboid)>,
@@ -97,6 +99,14 @@ pub enum TileElementKind {
     FanBlade {
         radius: u8,
         ms_per_turn: u16,
+        direction: TileDirection,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub enum TileFunction {
+    Booster {
+        force: Real,
         direction: TileDirection,
     },
 }
