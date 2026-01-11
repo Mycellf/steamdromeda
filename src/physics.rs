@@ -55,13 +55,13 @@ impl Physics {
 
     pub fn step(&mut self) {
         for (_, entity) in &mut self.entities {
-            entity.step_before();
+            entity.step_before(&mut self.rapier, &self.tiles);
         }
 
         self.rapier.step();
 
         for (_, entity) in &mut self.entities {
-            entity.step_after();
+            entity.step_after(&mut self.rapier, &self.tiles);
         }
     }
 }

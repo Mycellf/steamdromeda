@@ -65,9 +65,9 @@ impl Entity {
         }
     }
 
-    pub fn step_before(&mut self) {}
+    pub fn step_before(&mut self, _rapier: &mut RapierInfo, _tiles: &TileKindSet) {}
 
-    pub fn step_after(&mut self) {}
+    pub fn step_after(&mut self, _rapier: &mut RapierInfo, _tiles: &TileKindSet) {}
 
     pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
         let mut shapes = Vec::new();
