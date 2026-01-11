@@ -171,12 +171,12 @@ impl World {
         let key_b = insert_entity(EntityKind::Dynamic, point![-8.0, -128.0], &entity_b_tiles);
 
         physics.rapier.rigid_bodies[physics.entities[key_a].rigid_body].add_force(
-            vector![0.0, 256.0 * 9.5 * 12.0 * PIXELS_PER_METER].into(),
+            vector![0.0, 128.0 * 9.5 * 12.0 * PIXELS_PER_METER].into(),
             true,
         );
 
         physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body].add_force(
-            vector![0.0, 256.0 * 13.5 * 12.0 * PIXELS_PER_METER].into(),
+            vector![0.0, 128.0 * 13.5 * 12.0 * PIXELS_PER_METER].into(),
             true,
         );
 
