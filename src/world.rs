@@ -114,7 +114,6 @@ impl World {
             &[
                 (point![3, 1], big_hull, TileDirection::Default),
                 (point![5, 1], big_hull, TileDirection::Default),
-                (point![7, 1], big_hull, TileDirection::Default),
                 (point![0, 0], small_fan, TileDirection::Clockwise),
                 (point![3, -1], big_fan, TileDirection::Clockwise),
             ],
@@ -126,7 +125,7 @@ impl World {
         );
 
         physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body].add_force(
-            vector![0.0, 256.0 * 16.5 * 12.0 * PIXELS_PER_METER].into(),
+            vector![0.0, 256.0 * 14.5 * 12.0 * PIXELS_PER_METER].into(),
             true,
         );
 
