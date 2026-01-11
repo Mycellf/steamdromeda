@@ -114,7 +114,7 @@ impl World {
 
         let key_a = insert_entity(
             EntityKind::Dynamic,
-            point![-68.0, -128.0],
+            point![-68.01, -128.0],
             &[(point![1, -1], big_fan, TileDirection::Clockwise)],
         );
 
