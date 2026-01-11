@@ -13,7 +13,7 @@ pub struct Camera {
     pub inner: Camera2D,
     pub target: Point2<Real>,
     pub screen_height: Real,
-    pub screen_size: Vector2<u32>,
+    pub render_target_size: Vector2<u32>,
 }
 
 impl Default for Camera {
@@ -21,8 +21,8 @@ impl Default for Camera {
         Self {
             inner: Camera2D::default(),
             target: point![0.0, 0.0],
-            screen_height: 256.0,
-            screen_size: vector![0, 0],
+            screen_height: 8.0,
+            render_target_size: vector![0, 0],
         }
     }
 }
@@ -31,12 +31,14 @@ impl Camera {
     pub fn start_drawing(&mut self) {
         macroquad::camera::push_camera_state();
 
-        let new_screen_size = self.render_target_size();
-        if self.screen_size != new_screen_size {
-            self.screen_size = new_screen_size;
+        let new_render_target_size = self.render_target_size();
+        if self.render_target_size != new_render_target_size {
+            self.render_target_size = new_render_target_size;
 
-            let render_target =
-                macroquad::texture::render_target(new_screen_size.x, new_screen_size.y);
+            let render_target = macroquad::texture::render_target(
+                new_render_target_size.x,
+                new_render_target_size.y,
+            );
             render_target.texture.set_filter(FilterMode::Nearest);
 
             self.inner.render_target = Some(render_target);
@@ -46,19 +48,7 @@ impl Camera {
             .map(|x| x.floor() as f32)
             .into();
         self.inner.offset = vector![-1.0, -1.0].into();
-        self.inner.zoom = self.screen_size.map(|x| 2.0 / x as f32).into();
-
-        // let target = vec2(rect.x + rect.w / 2., rect.y + rect.h / 2.);
-        //
-        // Camera2D {
-        //     target,
-        //     zoom: vec2(1. / rect.w * 2., -1. / rect.h * 2.),
-        //     offset: vec2(0., 0.),
-        //     rotation: 0.,
-        //
-        //     render_target: None,
-        //     viewport: None,
-        // }
+        self.inner.zoom = self.render_target_size.map(|x| 2.0 / x as f32).into();
 
         macroquad::camera::set_camera(&self.inner);
     }
@@ -69,7 +59,7 @@ impl Camera {
 
             let pixel_size = 1.0 / self.screen_to_world_scale_factor();
 
-            let size = self.screen_size.map(|x| x as Real) * pixel_size;
+            let size = self.render_target_size.map(|x| x as Real) * pixel_size;
 
             let offset = -self.subpixel_offset() * pixel_size;
 
