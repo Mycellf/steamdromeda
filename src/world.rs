@@ -154,7 +154,7 @@ impl World {
         let entity_a_tiles = [
             (point![1, -1], big_fan, TileMaterial::Brass, TileDirection::Clockwise),
             (point![1, 1], hull, TileMaterial::Brass, TileDirection::Default),
-            (point![0, 0], hull, TileMaterial::Electrum, TileDirection::Default),
+            (point![0, 0], straight_pipe, TileMaterial::Electrum, TileDirection::Default),
         ];
 
         let key_a = insert_entity(EntityKind::Dynamic, point![-68.01, -128.0], &entity_a_tiles);
