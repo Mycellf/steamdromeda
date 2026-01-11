@@ -114,6 +114,7 @@ impl World {
             (point![0, 0], hull, TileMaterial::Steel, TileDirection::Default),
             (point![-1, 1], tee_pipe, TileMaterial::Brass, TileDirection::Default),
             (point![-1, 2], small_fan, TileMaterial::Brass, TileDirection::Flipped),
+            (point![0, 1], straight_pipe, TileMaterial::Steel, TileDirection::Default),
             (point![-2, 0], cross_pipe, TileMaterial::Electrum, TileDirection::Clockwise),
             (point![-2, 1], corner_pipe, TileMaterial::Electrum, TileDirection::Clockwise),
             (point![-1, 0], straight_pipe, TileMaterial::Electrum, TileDirection::Default),
