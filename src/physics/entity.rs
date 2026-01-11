@@ -60,8 +60,7 @@ impl Entity {
                     EntityKind::Dynamic => RigidBodyBuilder::dynamic(),
                 }
                 .translation(position.into())
-                .lock_rotations()
-                .ccd_enabled(true),
+                .lock_rotations(),
             ),
             collider: None,
 
