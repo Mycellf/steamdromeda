@@ -162,6 +162,8 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             ]);
         }
 
+        connections.shrink_to_fit();
+
         Ok(TileKind {
             name: deserialized.name,
             display: deserialized.display,
