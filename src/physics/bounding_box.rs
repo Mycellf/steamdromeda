@@ -21,6 +21,10 @@ impl BoundingBox {
         self.max - self.min
     }
 
+    pub fn center(&self) -> Point2<Real> {
+        self.min + self.size() / 2.0
+    }
+
     pub fn map_corners(&self, function: impl FnMut(Point2<Real>) -> Point2<Real>) -> Self {
         self.map_corners_unchecked(function).check_min_max()
     }

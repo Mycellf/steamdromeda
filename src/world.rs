@@ -12,7 +12,7 @@ use crate::{
     physics::{
         PIXELS_PER_METER, Physics, Real, TILE_SIZE_PIXELS,
         entity::{
-            Entity, EntityKind,
+            Entity, EntityKey, EntityKind,
             tile::{EntityTileData, TileDirection, TileKindKey, TileMaterial},
         },
     },
@@ -32,6 +32,9 @@ pub struct World {
     pub camera_input: Vector2<i8>,
 
     pub mouse_position: Point2<Real>,
+
+    pub follow_target: EntityKey,
+    pub follow: bool,
 }
 
 impl World {
@@ -134,7 +137,7 @@ impl World {
         ];
 
         insert_entity(EntityKind::Fixed, point![-16.0, 96.0], &entity_fixed_tiles);
-        for i in 0..5 {
+        for i in 0..4 {
             insert_entity(
                 EntityKind::Dynamic,
                 point![-36.0, 64.0 - i as f64 * 16.0],
@@ -142,7 +145,7 @@ impl World {
             );
         }
 
-        for i in 0..5 {
+        for i in 0..4 {
             insert_entity(
                 EntityKind::Dynamic,
                 point![36.0, 66.0 - i as f64 * 16.0],
@@ -176,7 +179,8 @@ impl World {
             (point![0, 1], small_fan, TileMaterial::Steel, TileDirection::CounterClockwise),
         ];
 
-        insert_entity(EntityKind::Dynamic, point![-8.0, -128.0], &entity_b_tiles);
+        let follow_target =
+            insert_entity(EntityKind::Dynamic, point![-8.0, -16.0], &entity_b_tiles);
 
         // physics.rapier.impulse_joints.insert(
         //     physics.entities[key_a].rigid_body,
@@ -201,15 +205,25 @@ impl World {
             camera_input: vector![0, 0],
 
             mouse_position: point![0.0, 0.0],
+
+            follow_target,
+            follow: true,
         }
     }
 
     pub fn update(&mut self) {
-        self.camera.target +=
-            self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
-
         if !self.paused {
             self.physics.step();
+        }
+
+        if self.follow {
+            let target = &self.physics.entities[self.follow_target];
+            let target_position = target.world_bounding_box(&self.physics.rapier).center();
+
+            self.camera.target = target_position;
+        } else {
+            self.camera.target +=
+                self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
         }
     }
 
@@ -266,6 +280,9 @@ impl World {
             KeyCode::Left => {
                 set_input(&mut self.camera_input, vector![-1, 0]);
             }
+            KeyCode::Tab => {
+                self.follow ^= true;
+            }
             _ => (),
         }
     }
@@ -303,4 +320,10 @@ fn set_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
 
 fn reset_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
     *input = Vector2::from_fn(|i, _| if axis[i] == input[i] { 0 } else { input[i] })
+}
+
+/// CREDIT: Freya Holmér: <https://www.youtube.com/watch?v=LSNQuFEDOyQ>
+#[must_use]
+pub fn exp_decay(a: Real, b: Real, decay: Real, dt: Real) -> Real {
+    b + (a - b) * (-decay * dt).exp()
 }

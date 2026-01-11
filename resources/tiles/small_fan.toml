@@ -12,7 +12,7 @@ kind.Booster = { force = 200, direction = "Flipped" }
 
 [[element]]
 position = [7, 4]
-kind.FanBlade = { radius = 4, turn_speed = 4, direction = "Default", drag = 10 }
+kind.FanBlade = { radius = 4, turn_speed = 4, direction = "Default", drag = 4 }
 
 [[collider]]
 min = [0, 0]
