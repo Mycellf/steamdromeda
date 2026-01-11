@@ -40,6 +40,10 @@ impl Physics {
                     num_internal_pgs_iterations: 3,
                     num_internal_stabilization_iterations: 3,
                     max_ccd_substeps: 4,
+                    contact_softness: SpringCoefficients {
+                        natural_frequency: 100.0,
+                        damping_ratio: 5.0,
+                    },
                     ..Default::default()
                 },
                 GRAVITY,
