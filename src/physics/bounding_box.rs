@@ -135,6 +135,15 @@ impl BoundingBox {
         rotated_point + self.min.coords
     }
 
+    pub fn rotate_point_by(&self, point: Point2<Real>, direction: TileDirection) -> Point2<Real> {
+        let mut point_acc = point;
+        for _ in 0..direction as usize {
+            point_acc = self.rotate_point_counter_clockwise(point_acc);
+        }
+
+        point_acc
+    }
+
     pub fn rotate_counter_clockwise_within(&self, bounds: BoundingBox) -> Self {
         self.map_corners(|corner| bounds.rotate_point_counter_clockwise(corner))
     }

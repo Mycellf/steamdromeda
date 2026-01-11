@@ -2,6 +2,7 @@ pub mod deserialize;
 
 use std::ops::{Index, IndexMut};
 
+use macroquad::color::Color;
 use miscellaneous_grids::{
     TileIndexOffset,
     multi_tile_grid::TileShape,
@@ -45,6 +46,9 @@ impl TileKindSet {
 pub struct TileKind {
     pub name: String,
     pub display: String,
+
+    pub rotate_textures: bool,
+    pub textures: TileDirectionSet<Point2<Real>>,
 
     pub materials: TileMaterialSet<bool>,
     pub mass: Real,
@@ -98,6 +102,8 @@ pub enum TileElementKind {
 }
 
 impl TileElementKind {
+    pub const FAN_COLOR: Color = Color::from_hex(0x2c333c);
+
     pub fn num_animation_bits(&self) -> u8 {
         match self {
             TileElementKind::FanBlade { ms_per_turn, .. } => bits_to_represent(*ms_per_turn as u64),
@@ -283,6 +289,17 @@ impl TileDirection {
             TileDirection::Clockwise => vector![0, -1],
         }
         .map(|x| x.into())
+    }
+
+    pub fn angle(self) -> Real {
+        use std::f64::consts::PI;
+
+        match self {
+            TileDirection::Default => 0.0,
+            TileDirection::CounterClockwise => 0.5 * PI,
+            TileDirection::Flipped => PI,
+            TileDirection::Clockwise => 1.5 * PI,
+        }
     }
 
     /// Rotates a point within a rectangle with origin at 0, 0 extending in the positive

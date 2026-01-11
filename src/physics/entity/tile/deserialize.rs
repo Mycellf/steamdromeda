@@ -76,6 +76,16 @@ impl TryFrom<TileKindDeserialize> for TileKind {
     type Error = TileKindDeserializeError;
 
     fn try_from(deserialized: TileKindDeserialize) -> Result<Self, Self::Error> {
+        let textures = TileDirectionSet(
+            [
+                Some(deserialized.texture.origin),
+                deserialized.texture.ccw,
+                deserialized.texture.flipped,
+                deserialized.texture.cw,
+            ]
+            .map(|x| x.map(|origin| Point2::from(origin).map(|x| x as Real))),
+        );
+
         let mut materials = TileMaterialSet::default();
 
         for material in deserialized.materials {
@@ -137,6 +147,9 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         Ok(TileKind {
             name: deserialized.name,
             display: deserialized.display,
+
+            rotate_textures: deserialized.texture.rotate,
+            textures,
 
             materials,
             mass: deserialized.mass as Real,

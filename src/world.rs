@@ -1,4 +1,7 @@
-use macroquad::input::{KeyCode, MouseButton};
+use macroquad::{
+    input::{KeyCode, MouseButton},
+    texture::{FilterMode, Texture2D},
+};
 use miscellaneous_grids::TileIndex;
 use nalgebra::{Point2, Vector2, point, vector};
 
@@ -10,8 +13,11 @@ use crate::physics::{
     },
 };
 
+static TILE_ATLAS: &[u8] = include_bytes!("../resources/tile_atlas.png");
+
 pub struct World {
     pub physics: Physics,
+    pub tile_atlas: Texture2D,
     pub paused: bool,
 }
 
@@ -138,8 +144,13 @@ impl World {
         //     true,
         // );
 
+        let tile_atlas = Texture2D::from_file_with_format(TILE_ATLAS, None);
+
+        tile_atlas.set_filter(FilterMode::Nearest);
+
         Self {
             physics,
+            tile_atlas,
             paused: false,
         }
     }
@@ -154,7 +165,12 @@ impl World {
 
     pub fn draw(&mut self) {
         for (_, entity) in &self.physics.entities {
-            entity.draw(&self.physics.rapier, &self.physics.tiles);
+            entity.draw(
+                &self.physics.rapier,
+                &self.physics.tiles,
+                &self.tile_atlas,
+                false,
+            );
         }
     }
 
