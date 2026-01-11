@@ -50,6 +50,7 @@ pub struct TileKind {
     pub mass: Real,
 
     pub shape: TileShapeKind,
+    pub elements: Vec<TileElement>,
     pub colliders: Vec<(Point2<Real>, Cuboid)>,
 
     pub connections: TileGrid<TileDirectionSet<TileConnection>>,
@@ -80,6 +81,36 @@ pub enum TileConnection {
     RocketOutput,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct TileElement {
+    position: Point2<Real>,
+    kind: TileElementKind,
+    data_start: u8,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub enum TileElementKind {
+    FanBlade {
+        radius: u8,
+        ms_per_turn: u16,
+        direction: TileDirection,
+    },
+}
+
+impl TileElementKind {
+    pub fn num_animation_bits(&self) -> u8 {
+        match self {
+            TileElementKind::FanBlade { ms_per_turn, .. } => bits_to_represent(*ms_per_turn as u64),
+        }
+    }
+}
+
+fn bits_to_represent(value: u64) -> u8 {
+    u8::try_from(value.saturating_sub(1).checked_ilog2().unwrap_or_default())
+        .expect("Log base 2 of any 64 bit value should be less than or equal to 64")
+        + 1
+}
+
 enum _EntryReference {
     Empty,
     Origin((EntityTileData, EntityTileShape)),
@@ -91,7 +122,7 @@ pub struct EntityTileData {
     pub material: TileMaterial,
     /// Units are degrees kelvin * 2
     pub temperature: u8,
-    pub animation_state: u16,
+    pub animation_state: u32,
     pub collider_start: u16,
 }
 
@@ -181,7 +212,7 @@ impl<T> IndexMut<TileDirection> for TileDirectionSet<T> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 pub enum TileDirection {
     Default = 0,
     CounterClockwise,

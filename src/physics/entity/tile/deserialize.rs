@@ -11,7 +11,8 @@ use serde::Deserialize;
 use crate::physics::{
     Real,
     entity::tile::{
-        TileConnection, TileDirectionSet, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
+        TileConnection, TileDirectionSet, TileElement, TileElementKind, TileKind, TileMaterial,
+        TileMaterialSet, TileShapeKind,
     },
 };
 
@@ -26,6 +27,9 @@ pub struct TileKindDeserialize {
 
     materials: Vec<TileMaterial>,
     mass: u64,
+
+    #[serde(rename = "element")]
+    elements: Option<Vec<TileElementDeserialize>>,
 
     #[serde(rename = "collider")]
     colliders: Vec<ColliderDeserialize>,
@@ -62,6 +66,12 @@ pub struct ConnectionsDeserialize {
     down: Option<TileConnection>,
 }
 
+#[derive(Deserialize)]
+pub struct TileElementDeserialize {
+    position: [i64; 2],
+    kind: TileElementKind,
+}
+
 impl TryFrom<TileKindDeserialize> for TileKind {
     type Error = TileKindDeserializeError;
 
@@ -74,6 +84,27 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             } else {
                 materials[material] = true;
             }
+        }
+
+        let deserialized_elements = deserialized.elements.unwrap_or_default();
+        let mut elements = Vec::with_capacity(deserialized_elements.len());
+
+        let mut consumed_bits = 0u32;
+
+        for TileElementDeserialize { position, kind } in deserialized_elements {
+            elements.push(TileElement {
+                position: Point2::from(position).map(|x| x as Real),
+                kind,
+                data_start: consumed_bits as u8,
+            });
+
+            consumed_bits = consumed_bits.saturating_add(kind.num_animation_bits() as u32);
+        }
+
+        if consumed_bits > u32::BITS {
+            return Err(TileKindDeserializeError::TooManyAnimationBitsUsed(
+                consumed_bits,
+            ));
         }
 
         let mut colliders = Vec::with_capacity(deserialized.colliders.len());
@@ -111,6 +142,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             mass: deserialized.mass as Real,
 
             shape: deserialized.shape,
+            elements,
             colliders,
 
             connections,
@@ -120,6 +152,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
 
 pub enum TileKindDeserializeError {
     DuplicateMaterial(TileMaterial),
+    TooManyAnimationBitsUsed(u32),
     InvalidColliderSize([i64; 2]),
     OverlappingConnectionsDefinition([isize; 2]),
 }
@@ -131,6 +164,13 @@ impl Display for TileKindDeserializeError {
         match self {
             TileKindDeserializeError::DuplicateMaterial(material) => {
                 write!(f, "Duplicate definition of material: {material:?}")
+            }
+            TileKindDeserializeError::TooManyAnimationBitsUsed(used) => {
+                write!(
+                    f,
+                    "Too many animation bits used ({used}, max is {})",
+                    u32::BITS,
+                )
             }
             TileKindDeserializeError::InvalidColliderSize(size) => {
                 write!(f, "Invalid collider size: {size:?}")

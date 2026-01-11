@@ -7,6 +7,14 @@ texture.origin = [40, 0]
 materials = ["Copper", "Brass", "Electrum", "Steel"]
 mass = 24
 
+[[element]]
+position = [13, 4]
+kind.FanBlade = { "radius" = 12, "ms_per_turn" = 1100, "direction" = "Default" }
+
+[[element]]
+position = [15, 4]
+kind.FanBlade = { "radius" = 12, "ms_per_turn" = 1000, "direction" = "Default" }
+
 [[collider]]
 min = [0, 0]
 size = [10, 8]
