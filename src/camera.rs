@@ -2,7 +2,7 @@ use macroquad::{
     camera::Camera2D,
     color::Color,
     math::Rect,
-    texture::{DrawTextureParams, FilterMode, RenderTarget},
+    texture::{DrawTextureParams, FilterMode},
 };
 use nalgebra::{Point2, Vector2, point, vector};
 
@@ -31,7 +31,7 @@ impl Camera {
     pub fn start_drawing(&mut self) {
         macroquad::camera::push_camera_state();
 
-        let new_screen_size = self.screen_pixel_size();
+        let new_screen_size = self.render_target_size();
         if self.screen_size != new_screen_size {
             self.screen_size = new_screen_size;
 
@@ -42,7 +42,7 @@ impl Camera {
             self.inner.render_target = Some(render_target);
         }
 
-        self.inner.target = (self.target - self.screen_size.map(|x| x as Real) / 2.0)
+        self.inner.target = (self.target - self.screen_size_pixels() / 2.0)
             .map(|x| x.floor() as f32)
             .into();
         self.inner.offset = vector![-1.0, -1.0].into();
@@ -67,19 +67,17 @@ impl Camera {
         if let Some(render_target) = &self.inner.render_target {
             macroquad::camera::set_default_camera();
 
+            let size = self.screen_size.map(|x| x as Real) / self.screen_to_world_scale_factor();
+
+            let offset = -self.subpixel_offset() / self.screen_to_world_scale_factor();
+
             macroquad::texture::draw_texture_ex(
                 &render_target.texture,
-                0.0,
-                0.0,
+                offset.x as f32,
+                offset.y as f32,
                 Color::new(1.0, 1.0, 1.0, 1.0),
                 DrawTextureParams {
-                    dest_size: Some(
-                        vector![
-                            macroquad::window::screen_width(),
-                            macroquad::window::screen_height()
-                        ]
-                        .into(),
-                    ),
+                    dest_size: Some(size.map(|x| x as f32).into()),
                     flip_y: true,
                     ..Default::default()
                 },
@@ -117,13 +115,22 @@ impl Camera {
         )
     }
 
-    pub fn screen_pixel_size(&self) -> Vector2<u32> {
-        (vector![
+    pub fn screen_size_pixels(&self) -> Vector2<Real> {
+        vector![
             self.screen_height * macroquad::window::screen_width() as Real
                 / macroquad::window::screen_height() as Real,
             self.screen_height
-        ])
-        .map(|x| x.ceil() as u32 + 1)
+        ]
+    }
+
+    pub fn render_target_size(&self) -> Vector2<u32> {
+        self.screen_size_pixels().map(|x| x.ceil() as u32 + 1)
+    }
+
+    pub fn subpixel_offset(&self) -> Vector2<Real> {
+        let corner = self.target - self.screen_size_pixels() / 2.0;
+
+        corner.map(|x| x.rem_euclid(1.0)).coords
     }
 }
 

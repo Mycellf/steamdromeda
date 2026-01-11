@@ -149,6 +149,7 @@ impl World {
         #[rustfmt::skip]
         let entity_a_tiles = [
             (point![1, -1], big_fan, TileMaterial::Brass, TileDirection::Clockwise),
+            (point![1, 1], hull, TileMaterial::Brass, TileDirection::Default),
             (point![0, 0], hull, TileMaterial::Electrum, TileDirection::Default),
         ];
 
