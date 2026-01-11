@@ -22,6 +22,7 @@ pub struct World {
     pub physics: Physics,
     pub tile_atlas: Texture2D,
     pub paused: bool,
+    pub debug: bool,
 }
 
 impl World {
@@ -155,6 +156,7 @@ impl World {
             physics,
             tile_atlas,
             paused: false,
+            debug: false,
         }
     }
 
@@ -174,7 +176,7 @@ impl World {
                 &self.physics.rapier,
                 &self.physics.tiles,
                 &self.tile_atlas,
-                false,
+                self.debug,
             );
         }
     }
@@ -185,8 +187,10 @@ impl World {
         match input {
             KeyCode::R => {
                 let paused = self.paused;
+                let debug = self.debug;
                 *self = World::new();
                 self.paused = paused;
+                self.debug = debug;
             }
             KeyCode::P => {
                 if macroquad::input::is_key_down(KeyCode::LeftShift) {
@@ -195,6 +199,9 @@ impl World {
                 } else {
                     self.paused ^= true;
                 }
+            }
+            KeyCode::F3 => {
+                self.debug ^= true;
             }
             _ => (),
         }
