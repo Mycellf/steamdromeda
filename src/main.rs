@@ -1,9 +1,8 @@
+pub(crate) mod camera;
 pub(crate) mod physics;
 pub(crate) mod world;
 
 use macroquad::{
-    camera::{self, Camera2D},
-    color::colors,
     input::{KeyCode, MouseButton},
     math::{Rect, Vec2},
     time,
@@ -17,7 +16,6 @@ pub const START_IN_FULLSCREEN: bool = true;
 pub const MAX_UPDATES_PER_TICK: usize = 4;
 pub const UPDATES_PER_SECOND: usize = 120;
 pub const UPDATE_DT: Real = 1.0 / UPDATES_PER_SECOND as f64;
-pub const SCREEN_HEIGHT: f32 = 256.0;
 
 fn config() -> Conf {
     Conf {
@@ -115,11 +113,6 @@ impl State {
     }
 
     fn draw(&mut self) {
-        window::clear_background(colors::BLACK);
-
-        let camera = Camera2D::from_display_rect(screen_rect());
-        camera::set_camera(&camera);
-
         self.world.draw();
     }
 
@@ -148,19 +141,29 @@ impl State {
     }
 
     fn mouse_button_down_event(&mut self, button: MouseButton, position: Point2<f32>) {
-        self.world
-            .mouse_down(button, screen_to_world(position).map(|x| x as f64));
+        self.world.mouse_down(
+            button,
+            self.world
+                .camera
+                .screen_to_world(position.map(|x| x as Real)),
+        );
     }
 
     fn mouse_button_up_event(&mut self, button: MouseButton, position: Point2<f32>) {
-        self.world
-            .mouse_up(button, screen_to_world(position).map(|x| x as f64));
+        self.world.mouse_up(
+            button,
+            self.world
+                .camera
+                .screen_to_world(position.map(|x| x as Real)),
+        );
     }
 
     fn mouse_motion_event(&mut self, position: Point2<f32>, delta: Vector2<f32>) {
         self.world.mouse_moved(
-            screen_to_world(position).map(|x| x as f64),
-            (delta * screen_to_world_scale_factor()).map(|x| x as f64),
+            self.world
+                .camera
+                .screen_to_world(position.map(|x| x as Real)),
+            delta.map(|x| x as Real) * self.world.camera.screen_to_world_scale_factor(),
         );
     }
 }
@@ -195,48 +198,4 @@ pub fn transform_between_rectangles(
 
 pub fn get_mouse_position() -> Point2<f32> {
     Point2::from(Vec2::from(macroquad::input::mouse_position()))
-}
-
-pub fn screen_rect() -> Rect {
-    rectangle_of_centered_camera(
-        vector![window::screen_width(), window::screen_height()],
-        point![0.0, 0.0],
-        SCREEN_HEIGHT,
-    )
-}
-
-pub fn screen_to_world(point: Point2<f32>) -> Point2<f32> {
-    let world = screen_rect();
-    let screen = Rect::new(0.0, 0.0, window::screen_width(), window::screen_height());
-
-    transform_between_rectangles(screen, world, point)
-}
-
-pub fn screen_to_world_scale_factor() -> f32 {
-    SCREEN_HEIGHT / window::screen_height()
-}
-
-pub fn smooth_screen_pixel_size() -> Vector2<u32> {
-    const SCALE: f32 = if cfg!(target_family = "wasm") {
-        0.5
-    } else {
-        1.0
-    };
-
-    (window::screen_dpi_scale() * vector![window::screen_width(), window::screen_height()] * SCALE)
-        .map(|x| x.ceil() as u32)
-}
-
-pub fn screen_pixel_size() -> Vector2<u32> {
-    (vector![SCREEN_HEIGHT * 2.0, SCREEN_HEIGHT,]).map(|x| x.ceil() as u32)
-}
-
-pub fn new_texture_rect(origin: Point2<f32>, size: Vector2<f32>) -> Rect {
-    const EPSILON: f32 = 0.0;
-    Rect::new(
-        origin.x + EPSILON,
-        origin.y + EPSILON,
-        size.x - 2.0 * EPSILON,
-        size.y - 2.0 * EPSILON,
-    )
 }

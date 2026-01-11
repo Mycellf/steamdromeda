@@ -3,7 +3,7 @@ pub mod entity;
 pub mod rapier_info;
 
 use nalgebra::{Vector2, vector};
-use rapier2d_f64::prelude::IntegrationParameters;
+use rapier2d_f64::prelude::{IntegrationParameters, SpringCoefficients};
 use slotmap::SlotMap;
 
 use crate::{

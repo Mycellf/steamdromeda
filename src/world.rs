@@ -6,11 +6,14 @@ use macroquad::{
 use miscellaneous_grids::TileIndex;
 use nalgebra::{Point2, Vector2, point, vector};
 
-use crate::physics::{
-    PIXELS_PER_METER, Physics,
-    entity::{
-        Entity, EntityKind,
-        tile::{EntityTileData, TileDirection, TileKindKey, TileMaterial},
+use crate::{
+    camera::Camera,
+    physics::{
+        PIXELS_PER_METER, Physics,
+        entity::{
+            Entity, EntityKind,
+            tile::{EntityTileData, TileDirection, TileKindKey, TileMaterial},
+        },
     },
 };
 
@@ -19,8 +22,10 @@ static TILE_ATLAS: &[u8] = include_bytes!("../resources/tile_atlas.png");
 pub const SKY_COLOR: Color = Color::from_hex(0x80f0ff);
 
 pub struct World {
+    pub camera: Camera,
     pub physics: Physics,
     pub tile_atlas: Texture2D,
+
     pub paused: bool,
     pub debug: bool,
 }
@@ -184,6 +189,7 @@ impl World {
         tile_atlas.set_filter(FilterMode::Nearest);
 
         Self {
+            camera: Camera::default(),
             physics,
             tile_atlas,
             paused: false,
@@ -200,6 +206,8 @@ impl World {
     }
 
     pub fn draw(&mut self) {
+        self.camera.start_drawing();
+
         macroquad::window::clear_background(SKY_COLOR);
 
         for (_, entity) in &self.physics.entities {
@@ -210,6 +218,8 @@ impl World {
                 self.debug,
             );
         }
+
+        self.camera.finish_drawing();
     }
 
     pub fn text_input(&mut self, _input: char) {}
