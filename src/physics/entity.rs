@@ -316,7 +316,7 @@ impl Entity {
                             min: point![position.x, position.y - *radius as Real],
                             max: point![position.x + 1.0, position.y + *radius as Real],
                         }
-                        .rotate_within_by(BoundingBox::new(point![0.0, 0.0], size), direction)
+                        .map_corners(|corner| direction.rotate_point_into_bounds(size, corner))
                         .translate(world_origin.coords);
 
                         macroquad::shapes::draw_rectangle(

@@ -52,6 +52,10 @@ impl World {
             .inner
             .insert(toml::de::from_str(include_str!("../resources/tiles/tee_pipe.toml")).unwrap());
 
+        let cross_pipe = physics.tiles.inner.insert(
+            toml::de::from_str(include_str!("../resources/tiles/cross_pipe.toml")).unwrap(),
+        );
+
         let small_fan = physics
             .tiles
             .inner
@@ -108,8 +112,13 @@ impl World {
             (point![1, 1], hull, TileMaterial::Brass, TileDirection::Default),
             (point![1, 0], big_hull, TileMaterial::Electrum, TileDirection::Default),
             (point![0, 0], hull, TileMaterial::Steel, TileDirection::Default),
-            (point![-2, 1], tee_pipe, TileMaterial::Brass, TileDirection::Clockwise),
-            (point![-2, 2], small_fan, TileMaterial::Brass, TileDirection::Flipped),
+            (point![-1, 1], tee_pipe, TileMaterial::Brass, TileDirection::Default),
+            (point![-1, 2], small_fan, TileMaterial::Brass, TileDirection::Flipped),
+            (point![-2, 0], cross_pipe, TileMaterial::Electrum, TileDirection::Clockwise),
+            (point![-2, 1], corner_pipe, TileMaterial::Electrum, TileDirection::Clockwise),
+            (point![-1, 0], straight_pipe, TileMaterial::Electrum, TileDirection::Default),
+            (point![-4, 0], big_fan, TileMaterial::Electrum, TileDirection::Flipped),
+            (point![-2, -1], hull, TileMaterial::Electrum, TileDirection::Default),
         ];
 
         insert_entity(EntityKind::Fixed, point![-16.0, 96.0], &entity_fixed_tiles);
