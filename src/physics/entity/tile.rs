@@ -50,7 +50,7 @@ pub struct TileKind {
     pub rotate_textures: bool,
     pub textures: TileDirectionSet<Point2<Real>>,
 
-    pub materials: TileMaterialSet<bool>,
+    pub materials: TileMaterialSet<Option<u8>>,
     pub mass: Real,
 
     pub shape: TileShapeKind,

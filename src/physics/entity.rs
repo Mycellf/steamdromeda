@@ -195,7 +195,7 @@ impl Entity {
         debug: bool,
     ) {
         for IndexedTile {
-            tile: _,
+            tile: EntityTileData { material, .. },
             shape:
                 EntityTileShape {
                     kind,
@@ -230,14 +230,17 @@ impl Entity {
 
             let size = shape.pixel_size();
 
-            let texture_origin = tile_kind.textures[*tile_direction]
-                .unwrap_or_else(|| tile_kind.textures[TileDirection::Default].unwrap());
-
             let texture_size = if tile_kind.rotate_textures {
                 tile_direction.inverse().rotate_bounds(size)
             } else {
                 size
             };
+
+            let mut texture_origin = tile_kind.textures[*tile_direction]
+                .unwrap_or_else(|| tile_kind.textures[TileDirection::Default].unwrap());
+
+            texture_origin.y +=
+                texture_size.y * tile_kind.materials[*material].unwrap_or_default() as Real;
 
             let bounds = Rect {
                 x: texture_origin.x as f32,

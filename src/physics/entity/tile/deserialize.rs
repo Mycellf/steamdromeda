@@ -86,13 +86,16 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             .map(|x| x.map(|origin| Point2::from(origin).map(|x| x as Real))),
         );
 
-        let mut materials = TileMaterialSet::default();
+        let mut materials = TileMaterialSet::<Option<u8>>::default();
 
-        for material in deserialized.materials {
-            if materials[material] {
+        for (i, material) in deserialized.materials.into_iter().enumerate() {
+            if materials[material].is_some() {
                 return Err(TileKindDeserializeError::DuplicateMaterial(material));
             } else {
-                materials[material] = true;
+                materials[material] = Some(
+                    i.try_into()
+                        .expect("There are fewer than 256 materials in this game"),
+                );
             }
         }
 

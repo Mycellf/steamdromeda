@@ -47,6 +47,11 @@ impl World {
             toml::de::from_str(include_str!("../resources/tiles/corner_pipe.toml")).unwrap(),
         );
 
+        let tee_pipe = physics
+            .tiles
+            .inner
+            .insert(toml::de::from_str(include_str!("../resources/tiles/tee_pipe.toml")).unwrap());
+
         let small_fan = physics
             .tiles
             .inner
@@ -57,30 +62,32 @@ impl World {
             .inner
             .insert(toml::de::from_str(include_str!("../resources/tiles/big_fan.toml")).unwrap());
 
+        #[rustfmt::skip]
+        let default_tiles = [
+            (point![0, 0], hull, TileMaterial::Copper, TileDirection::Default),
+            (point![1, 0], hull, TileMaterial::Copper, TileDirection::Default),
+            (point![1, 1], hull, TileMaterial::Copper, TileDirection::Default),
+            (point![3, 1], hull, TileMaterial::Copper, TileDirection::Default),
+            (point![2, 0], big_hull, TileMaterial::Copper, TileDirection::CounterClockwise),
+            (point![0, 1], straight_pipe, TileMaterial::Copper, TileDirection::Default),
+            (point![-1, 1], straight_pipe, TileMaterial::Copper, TileDirection::Default),
+            (point![-2, 1], corner_pipe, TileMaterial::Copper, TileDirection::Clockwise),
+            (point![-2, 0], corner_pipe, TileMaterial::Copper, TileDirection::Default),
+            (point![-1, 0], straight_pipe, TileMaterial::Copper, TileDirection::Default),
+        ];
+
         let mut insert_entity =
-            |kind, position, extra: &[(TileIndex, TileKindKey, TileDirection)]| {
+            |kind, position, extra: &[(TileIndex, TileKindKey, TileMaterial, TileDirection)]| {
                 let mut entity = Entity::new(&mut physics.rapier, kind, position);
 
-                for (position, kind, direction) in [
-                    (point![0, 0], hull, TileDirection::Default),
-                    (point![1, 0], hull, TileDirection::Default),
-                    (point![1, 1], hull, TileDirection::Default),
-                    (point![3, 1], hull, TileDirection::Default),
-                    (point![2, 0], big_hull, TileDirection::CounterClockwise),
-                    (point![0, 1], straight_pipe, TileDirection::Default),
-                    (point![-1, 1], straight_pipe, TileDirection::Default),
-                    (point![-2, 1], corner_pipe, TileDirection::Clockwise),
-                    (point![-2, 0], corner_pipe, TileDirection::Default),
-                    (point![-1, 0], straight_pipe, TileDirection::Default),
-                ]
-                .into_iter()
-                .chain(extra.iter().copied())
+                for (position, kind, material, direction) in
+                    default_tiles.into_iter().chain(extra.iter().copied())
                 {
                     entity.tiles.insert_tile_overwriting(
                         position - physics.tiles.inner[kind].shape.offset(),
                         EntityTileData {
                             temperature: 0,
-                            material: TileMaterial::Copper,
+                            material,
                             animation_state: 0,
                             collider_start: 0,
                         },
@@ -95,7 +102,17 @@ impl World {
                 physics.entities.insert(entity)
             };
 
-        insert_entity(EntityKind::Fixed, point![-16.0, 96.0], &[]);
+        #[rustfmt::skip]
+        let entity_fixed_tiles = [
+            (point![2, 1], big_fan, TileMaterial::Steel, TileDirection::Default),
+            (point![1, 1], hull, TileMaterial::Brass, TileDirection::Default),
+            (point![1, 0], big_hull, TileMaterial::Electrum, TileDirection::Default),
+            (point![0, 0], hull, TileMaterial::Steel, TileDirection::Default),
+            (point![-2, 1], tee_pipe, TileMaterial::Brass, TileDirection::Clockwise),
+            (point![-2, 2], small_fan, TileMaterial::Brass, TileDirection::Flipped),
+        ];
+
+        insert_entity(EntityKind::Fixed, point![-16.0, 96.0], &entity_fixed_tiles);
         for i in 0..5 {
             insert_entity(
                 EntityKind::Dynamic,
@@ -112,22 +129,24 @@ impl World {
             );
         }
 
-        let key_a = insert_entity(
-            EntityKind::Dynamic,
-            point![-68.01, -128.0],
-            &[(point![1, -1], big_fan, TileDirection::Clockwise)],
-        );
+        #[rustfmt::skip]
+        let entity_a_tiles = [
+            (point![1, -1], big_fan, TileMaterial::Brass, TileDirection::Clockwise),
+            (point![0, 0], hull, TileMaterial::Electrum, TileDirection::Default),
+        ];
 
-        let key_b = insert_entity(
-            EntityKind::Dynamic,
-            point![-8.0, -128.0],
-            &[
-                (point![3, 1], big_hull, TileDirection::Default),
-                (point![5, 1], big_hull, TileDirection::Default),
-                (point![0, 0], small_fan, TileDirection::Clockwise),
-                (point![3, -1], big_fan, TileDirection::Clockwise),
-            ],
-        );
+        let key_a = insert_entity(EntityKind::Dynamic, point![-68.01, -128.0], &entity_a_tiles);
+
+        #[rustfmt::skip]
+        let entity_b_tiles = [
+            (point![3, 1], big_hull, TileMaterial::Electrum, TileDirection::Default),
+            (point![5, 1], big_hull, TileMaterial::Electrum, TileDirection::Default),
+            (point![2, 0], big_hull, TileMaterial::Brass, TileDirection::CounterClockwise),
+            (point![0, 0], small_fan, TileMaterial::Copper, TileDirection::Clockwise),
+            (point![3, -1], big_fan, TileMaterial::Copper, TileDirection::Clockwise),
+        ];
+
+        let key_b = insert_entity(EntityKind::Dynamic, point![-8.0, -128.0], &entity_b_tiles);
 
         physics.rapier.rigid_bodies[physics.entities[key_a].rigid_body].add_force(
             vector![0.0, 256.0 * 9.5 * 12.0 * PIXELS_PER_METER].into(),
