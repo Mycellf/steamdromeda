@@ -3,7 +3,7 @@ pub mod entity;
 pub mod rapier_info;
 
 use nalgebra::{Vector2, vector};
-use rapier2d_f64::prelude::{IntegrationParameters, SpringCoefficients};
+use rapier2d_f64::prelude::IntegrationParameters;
 use slotmap::SlotMap;
 
 use crate::{
@@ -40,10 +40,6 @@ impl Physics {
                     num_internal_pgs_iterations: 3,
                     num_internal_stabilization_iterations: 3,
                     max_ccd_substeps: 4,
-                    contact_softness: SpringCoefficients {
-                        natural_frequency: 100.0,
-                        damping_ratio: 5.0,
-                    },
                     ..Default::default()
                 },
                 GRAVITY,

@@ -7,6 +7,9 @@ texture.origin = [32, 0]
 materials = ["Copper", "Brass", "Electrum", "Steel"]
 mass = 1
 
+[[function]]
+kind.Booster = { "force" = 400, "direction" = "Flipped" }
+
 [[element]]
 position = [7, 4]
 kind.FanBlade = { "radius" = 4, "ms_per_turn" = 750, "direction" = "Default" }

@@ -53,7 +53,7 @@ pub struct TileKind {
     pub materials: TileMaterialSet<Option<u8>>,
     pub mass: Real,
 
-    pub functions: Vec<TileFunction>,
+    pub functions: Vec<TileFunctionKind>,
 
     pub shape: TileShapeKind,
     pub elements: Vec<TileElement>,
@@ -104,8 +104,9 @@ pub enum TileElementKind {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
-pub enum TileFunction {
+pub enum TileFunctionKind {
     Booster {
+        /// Units = N
         force: Real,
         direction: TileDirection,
     },

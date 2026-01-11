@@ -154,10 +154,10 @@ impl World {
         let entity_a_tiles = [
             (point![1, -1], big_fan, TileMaterial::Brass, TileDirection::Clockwise),
             (point![1, 1], hull, TileMaterial::Brass, TileDirection::Default),
-            (point![0, 0], straight_pipe, TileMaterial::Electrum, TileDirection::Default),
+            (point![0, 0], hull, TileMaterial::Electrum, TileDirection::Default),
         ];
 
-        let key_a = insert_entity(EntityKind::Dynamic, point![-68.01, -128.0], &entity_a_tiles);
+        insert_entity(EntityKind::Dynamic, point![-68.01, -128.0], &entity_a_tiles);
 
         #[rustfmt::skip]
         let entity_b_tiles = [
@@ -168,13 +168,7 @@ impl World {
             (point![3, -1], big_fan, TileMaterial::Copper, TileDirection::Clockwise),
         ];
 
-        let key_b = insert_entity(EntityKind::Dynamic, point![-8.0, -128.0], &entity_b_tiles);
-
-        physics.rapier.rigid_bodies[physics.entities[key_a].rigid_body]
-            .add_force(vector![0.0, 128.0 * 9.5 * PIXELS_PER_METER].into(), true);
-
-        physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body]
-            .add_force(vector![0.0, 128.0 * 13.5 * PIXELS_PER_METER].into(), true);
+        insert_entity(EntityKind::Dynamic, point![-8.0, -128.0], &entity_b_tiles);
 
         // physics.rapier.impulse_joints.insert(
         //     physics.entities[key_a].rigid_body,
@@ -250,16 +244,16 @@ impl World {
             KeyCode::F3 => {
                 self.debug ^= true;
             }
-            KeyCode::W => {
+            KeyCode::Up => {
                 set_input(&mut self.camera_input, vector![0, 1]);
             }
-            KeyCode::S => {
+            KeyCode::Down => {
                 set_input(&mut self.camera_input, vector![0, -1]);
             }
-            KeyCode::D => {
+            KeyCode::Right => {
                 set_input(&mut self.camera_input, vector![1, 0]);
             }
-            KeyCode::A => {
+            KeyCode::Left => {
                 set_input(&mut self.camera_input, vector![-1, 0]);
             }
             _ => (),
@@ -268,16 +262,16 @@ impl World {
 
     pub fn key_up(&mut self, input: KeyCode) {
         match input {
-            KeyCode::W => {
+            KeyCode::Up => {
                 reset_input(&mut self.camera_input, vector![0, 1]);
             }
-            KeyCode::S => {
+            KeyCode::Down => {
                 reset_input(&mut self.camera_input, vector![0, -1]);
             }
-            KeyCode::D => {
+            KeyCode::Right => {
                 reset_input(&mut self.camera_input, vector![1, 0]);
             }
-            KeyCode::A => {
+            KeyCode::Left => {
                 reset_input(&mut self.camera_input, vector![-1, 0]);
             }
             _ => (),

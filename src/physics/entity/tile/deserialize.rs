@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::physics::{
     Real,
     entity::tile::{
-        TileConnection, TileDirectionSet, TileElement, TileElementKind, TileFunction, TileKind,
+        TileConnection, TileDirectionSet, TileElement, TileElementKind, TileFunctionKind, TileKind,
         TileMaterial, TileMaterialSet, TileShapeKind,
     },
 };
@@ -29,7 +29,7 @@ pub struct TileKindDeserialize {
     mass: Real,
 
     #[serde(rename = "function")]
-    functions: Option<Vec<TileFunction>>,
+    functions: Option<Vec<TileFunctionDeserialize>>,
 
     #[serde(rename = "element")]
     elements: Option<Vec<TileElementDeserialize>>,
@@ -70,6 +70,11 @@ pub struct ConnectionsDeserialize {
 }
 
 #[derive(Deserialize)]
+pub struct TileFunctionDeserialize {
+    kind: TileFunctionKind,
+}
+
+#[derive(Deserialize)]
 pub struct TileElementDeserialize {
     position: [i64; 2],
     kind: TileElementKind,
@@ -101,6 +106,13 @@ impl TryFrom<TileKindDeserialize> for TileKind {
                 );
             }
         }
+
+        let functions = deserialized
+            .functions
+            .unwrap_or_default()
+            .into_iter()
+            .map(|TileFunctionDeserialize { kind }| kind)
+            .collect();
 
         let deserialized_elements = deserialized.elements.unwrap_or_default();
         let mut elements = Vec::with_capacity(deserialized_elements.len());
@@ -160,7 +172,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             materials,
             mass: deserialized.mass,
 
-            functions: deserialized.functions.unwrap_or_default(),
+            functions,
 
             shape: deserialized.shape,
             elements,

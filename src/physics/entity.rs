@@ -2,6 +2,7 @@ pub mod tile;
 
 use macroquad::{
     color::Color,
+    input::KeyCode,
     math::Rect,
     texture::{DrawTextureParams, Texture2D},
 };
@@ -16,9 +17,12 @@ use rapier2d_f64::prelude::{
 use slotmap::new_key_type;
 
 use crate::physics::{
-    Real, TILE_SIZE_PIXELS, TileKindSet,
+    PIXELS_PER_METER, Real, TILE_SIZE_PIXELS, TileKindSet,
     bounding_box::BoundingBox,
-    entity::tile::{EntityTileData, EntityTileShape, TileDirection, TileElement, TileElementKind},
+    entity::tile::{
+        EntityTileData, EntityTileShape, TileDirection, TileElement, TileElementKind,
+        TileFunctionKind,
+    },
     rapier_info::RapierInfo,
 };
 
@@ -65,7 +69,63 @@ impl Entity {
         }
     }
 
-    pub fn step_before(&mut self, _rapier: &mut RapierInfo, _tiles: &TileKindSet) {}
+    pub fn step_before(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
+        let rigid_body = &mut rapier.rigid_bodies[self.rigid_body];
+
+        let forces_before = Vector2::from(rigid_body.user_force());
+
+        rigid_body.reset_forces(false);
+
+        for IndexedTileMut {
+            tile:
+                EntityTileData {
+                    material,
+                    temperature,
+                    animation_state,
+                    collider_start,
+                },
+            shape:
+                EntityTileShape {
+                    kind,
+                    shape,
+                    direction: tile_direction,
+                },
+            origin,
+        } in &mut self.tiles
+        {
+            let Some(tile_kind) = tiles.inner.get(*kind) else {
+                continue;
+            };
+
+            for function in &tile_kind.functions {
+                match function {
+                    TileFunctionKind::Booster {
+                        force,
+                        direction: function_direction,
+                    } => {
+                        let direction = function_direction.rotate_by(*tile_direction);
+
+                        if macroquad::input::is_key_down(match direction {
+                            TileDirection::Default => KeyCode::D,
+                            TileDirection::CounterClockwise => KeyCode::W,
+                            TileDirection::Flipped => KeyCode::A,
+                            TileDirection::Clockwise => KeyCode::S,
+                        }) {
+                            let force = direction.offset::<Real>() * *force * PIXELS_PER_METER;
+
+                            rigid_body.add_force(force.into(), false);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (forces_before - Vector2::from(rigid_body.user_force())).magnitude_squared()
+            > Real::EPSILON
+        {
+            rigid_body.wake_up(false);
+        }
+    }
 
     pub fn step_after(&mut self, _rapier: &mut RapierInfo, _tiles: &TileKindSet) {}
 
