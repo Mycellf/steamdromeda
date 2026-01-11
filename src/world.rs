@@ -1,4 +1,5 @@
 use macroquad::{
+    color::Color,
     input::{KeyCode, MouseButton},
     texture::{FilterMode, Texture2D},
 };
@@ -14,6 +15,8 @@ use crate::physics::{
 };
 
 static TILE_ATLAS: &[u8] = include_bytes!("../resources/tile_atlas.png");
+
+pub const SKY_COLOR: Color = Color::from_hex(0x80f0ff);
 
 pub struct World {
     pub physics: Physics,
@@ -164,6 +167,8 @@ impl World {
     }
 
     pub fn draw(&mut self) {
+        macroquad::window::clear_background(SKY_COLOR);
+
         for (_, entity) in &self.physics.entities {
             entity.draw(
                 &self.physics.rapier,
