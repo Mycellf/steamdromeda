@@ -8,7 +8,7 @@ materials = ["Copper", "Brass", "Electrum", "Steel"]
 mass = 2
 
 [[function]]
-kind.Booster = { "force" = 950, "direction" = "Flipped" }
+kind.Booster = { "force" = 800, "direction" = "Flipped" }
 
 [[element]]
 position = [13, 4]

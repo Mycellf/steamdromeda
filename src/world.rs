@@ -150,14 +150,17 @@ impl World {
             );
         }
 
-        #[rustfmt::skip]
-        let entity_a_tiles = [
-            (point![1, -1], big_fan, TileMaterial::Brass, TileDirection::Clockwise),
-            (point![1, 1], hull, TileMaterial::Brass, TileDirection::Default),
-            (point![0, 0], hull, TileMaterial::Electrum, TileDirection::Default),
-        ];
-
-        insert_entity(EntityKind::Dynamic, point![-68.01, -128.0], &entity_a_tiles);
+        // #[rustfmt::skip]
+        // let entity_a_tiles = [
+        //     (point![1, -1], big_fan, TileMaterial::Brass, TileDirection::Clockwise),
+        //     (point![1, 1], hull, TileMaterial::Brass, TileDirection::Default),
+        //     (point![0, 0], hull, TileMaterial::Electrum, TileDirection::Default),
+        //     (point![-2, 0], small_fan, TileMaterial::Copper, TileDirection::Flipped),
+        //     (point![3, 0], small_fan, TileMaterial::Brass, TileDirection::Default),
+        //     (point![0, 1], small_fan, TileMaterial::Electrum, TileDirection::CounterClockwise),
+        // ];
+        //
+        // insert_entity(EntityKind::Dynamic, point![-68.01, -128.0], &entity_a_tiles);
 
         #[rustfmt::skip]
         let entity_b_tiles = [
@@ -165,7 +168,12 @@ impl World {
             (point![5, 1], big_hull, TileMaterial::Electrum, TileDirection::Default),
             (point![2, 0], big_hull, TileMaterial::Brass, TileDirection::CounterClockwise),
             (point![0, 0], small_fan, TileMaterial::Copper, TileDirection::Clockwise),
+            (point![-1, 0], small_fan, TileMaterial::Copper, TileDirection::Clockwise),
+            (point![-2, 0], small_fan, TileMaterial::Copper, TileDirection::Clockwise),
             (point![3, -1], big_fan, TileMaterial::Copper, TileDirection::Clockwise),
+            (point![1, -1], small_fan, TileMaterial::Brass, TileDirection::Flipped),
+            (point![4, 0], small_fan, TileMaterial::Electrum, TileDirection::Default),
+            (point![0, 1], small_fan, TileMaterial::Steel, TileDirection::CounterClockwise),
         ];
 
         insert_entity(EntityKind::Dynamic, point![-8.0, -128.0], &entity_b_tiles);

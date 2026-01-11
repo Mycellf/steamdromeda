@@ -77,20 +77,14 @@ impl Entity {
         rigid_body.reset_forces(false);
 
         for IndexedTileMut {
-            tile:
-                EntityTileData {
-                    material,
-                    temperature,
-                    animation_state,
-                    collider_start,
-                },
+            tile: _,
             shape:
                 EntityTileShape {
                     kind,
-                    shape,
                     direction: tile_direction,
+                    ..
                 },
-            origin,
+            origin: _,
         } in &mut self.tiles
         {
             let Some(tile_kind) = tiles.inner.get(*kind) else {
@@ -123,7 +117,7 @@ impl Entity {
         if (forces_before - Vector2::from(rigid_body.user_force())).magnitude_squared()
             > Real::EPSILON
         {
-            rigid_body.wake_up(false);
+            rigid_body.wake_up(true);
         }
     }
 
