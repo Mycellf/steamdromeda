@@ -114,7 +114,9 @@ impl World {
             (point![0, 0], hull, TileMaterial::Steel, TileDirection::Default),
             (point![-1, 1], tee_pipe, TileMaterial::Brass, TileDirection::Default),
             (point![-1, 2], small_fan, TileMaterial::Brass, TileDirection::Flipped),
-            (point![0, 1], straight_pipe, TileMaterial::Steel, TileDirection::Default),
+            (point![0, 1], tee_pipe, TileMaterial::Steel, TileDirection::Default),
+            (point![0, 2], small_fan, TileMaterial::Steel, TileDirection::CounterClockwise),
+            (point![1, 2], small_fan, TileMaterial::Electrum, TileDirection::Default),
             (point![-2, 0], cross_pipe, TileMaterial::Electrum, TileDirection::Clockwise),
             (point![-2, 1], corner_pipe, TileMaterial::Electrum, TileDirection::Clockwise),
             (point![-1, 0], straight_pipe, TileMaterial::Electrum, TileDirection::Default),
@@ -164,7 +166,7 @@ impl World {
         );
 
         physics.rapier.rigid_bodies[physics.entities[key_b].rigid_body].add_force(
-            vector![0.0, 256.0 * 14.5 * 12.0 * PIXELS_PER_METER].into(),
+            vector![0.0, 256.0 * 13.5 * 12.0 * PIXELS_PER_METER].into(),
             true,
         );
 
