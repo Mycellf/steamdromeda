@@ -67,14 +67,16 @@ impl Camera {
         if let Some(render_target) = &self.inner.render_target {
             macroquad::camera::set_default_camera();
 
-            let size = self.screen_size.map(|x| x as Real) / self.screen_to_world_scale_factor();
+            let pixel_size = 1.0 / self.screen_to_world_scale_factor();
 
-            let offset = -self.subpixel_offset() / self.screen_to_world_scale_factor();
+            let size = self.screen_size.map(|x| x as Real) * pixel_size;
+
+            let offset = -self.subpixel_offset() * pixel_size;
 
             macroquad::texture::draw_texture_ex(
                 &render_target.texture,
                 offset.x as f32,
-                offset.y as f32,
+                (-offset.y - pixel_size) as f32,
                 Color::new(1.0, 1.0, 1.0, 1.0),
                 DrawTextureParams {
                     dest_size: Some(size.map(|x| x as f32).into()),

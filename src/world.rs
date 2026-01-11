@@ -7,9 +7,10 @@ use miscellaneous_grids::TileIndex;
 use nalgebra::{Point2, Vector2, point, vector};
 
 use crate::{
+    UPDATE_DT,
     camera::Camera,
     physics::{
-        PIXELS_PER_METER, Physics,
+        PIXELS_PER_METER, Physics, Real, TILE_SIZE_PIXELS,
         entity::{
             Entity, EntityKind,
             tile::{EntityTileData, TileDirection, TileKindKey, TileMaterial},
@@ -28,6 +29,8 @@ pub struct World {
 
     pub paused: bool,
     pub debug: bool,
+
+    pub camera_input: Vector2<i8>,
 }
 
 impl World {
@@ -193,12 +196,17 @@ impl World {
             camera: Camera::default(),
             physics,
             tile_atlas,
+
             paused: false,
             debug: false,
+            camera_input: vector![0, 0],
         }
     }
 
     pub fn update(&mut self) {
+        self.camera.target +=
+            self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
+
         if !self.paused {
             let start = std::time::Instant::now();
             self.physics.step();
@@ -245,15 +253,51 @@ impl World {
             KeyCode::F3 => {
                 self.debug ^= true;
             }
+            KeyCode::W => {
+                set_input(&mut self.camera_input, vector![0, 1]);
+            }
+            KeyCode::S => {
+                set_input(&mut self.camera_input, vector![0, -1]);
+            }
+            KeyCode::D => {
+                set_input(&mut self.camera_input, vector![1, 0]);
+            }
+            KeyCode::A => {
+                set_input(&mut self.camera_input, vector![-1, 0]);
+            }
             _ => (),
         }
     }
 
-    pub fn key_up(&mut self, _input: KeyCode) {}
+    pub fn key_up(&mut self, input: KeyCode) {
+        match input {
+            KeyCode::W => {
+                reset_input(&mut self.camera_input, vector![0, 1]);
+            }
+            KeyCode::S => {
+                reset_input(&mut self.camera_input, vector![0, -1]);
+            }
+            KeyCode::D => {
+                reset_input(&mut self.camera_input, vector![1, 0]);
+            }
+            KeyCode::A => {
+                reset_input(&mut self.camera_input, vector![-1, 0]);
+            }
+            _ => (),
+        }
+    }
 
     pub fn mouse_down(&mut self, _input: MouseButton, _position: Point2<f64>) {}
 
     pub fn mouse_up(&mut self, _input: MouseButton, _position: Point2<f64>) {}
 
     pub fn mouse_moved(&mut self, _position: Point2<f64>, _delta: Vector2<f64>) {}
+}
+
+fn set_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
+    *input = Vector2::from_fn(|i, _| if axis[i] != 0 { axis[i] } else { input[i] })
+}
+
+fn reset_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
+    *input = Vector2::from_fn(|i, _| if axis[i] == input[i] { 0 } else { input[i] })
 }
