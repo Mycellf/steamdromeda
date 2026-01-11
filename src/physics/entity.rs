@@ -63,7 +63,8 @@ impl Entity {
                     EntityKind::Dynamic => RigidBodyBuilder::dynamic(),
                 }
                 .translation(position.into())
-                .lock_rotations(),
+                .lock_rotations()
+                .linear_damping(0.1),
             ),
             collider: None,
 
@@ -73,8 +74,6 @@ impl Entity {
 
     pub fn step_before(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
         let rigid_body = &mut rapier.rigid_bodies[self.rigid_body];
-
-        let forces_before = Vector2::from(rigid_body.user_force());
 
         rigid_body.reset_forces(false);
 
@@ -111,14 +110,12 @@ impl Entity {
                         }) {
                             let force = direction.offset::<Real>() * *force * PIXELS_PER_METER;
 
-                            rigid_body.add_force(force.into(), false);
+                            rigid_body.add_force(force.into(), true);
                             active = true;
                         }
                     }
                 }
             }
-
-            const SPEED_MULTIPLE: u32 = 120u32.div_ceil(UPDATES_PER_SECOND as u32);
 
             for TileElement {
                 position: _,
@@ -132,26 +129,26 @@ impl Entity {
                         turn_speed,
                         direction: _,
                     } => {
-                        if !active {
-                            continue;
-                        }
+                        const SPEED_MULTIPLE: u32 = 120u32.div_ceil(UPDATES_PER_SECOND as u32);
 
                         let mut state =
                             tile.get_animation_state(*data_start, kind.num_animation_bits());
 
-                        state += *turn_speed as u32 * SPEED_MULTIPLE;
+                        state += kind.num_animation_states();
+
+                        if active {
+                            state += *turn_speed as u32 * SPEED_MULTIPLE;
+                        }
+                        let noise = if active { 50 } else { 3 };
+                        if macroquad::rand::gen_range(1, 100) <= noise {
+                            state -= SPEED_MULTIPLE;
+                        }
                         state %= kind.num_animation_states();
 
                         tile.set_animation_state(*data_start, kind.num_animation_bits(), state);
                     }
                 }
             }
-        }
-
-        if (forces_before - Vector2::from(rigid_body.user_force())).magnitude_squared()
-            > Real::EPSILON
-        {
-            rigid_body.wake_up(true);
         }
     }
 
@@ -286,9 +283,9 @@ impl Entity {
                             / TileElementKind::FAN_MOTION_SUBSTEPS;
 
                         let progress = if state < *max_radius as u32 {
-                            state
+                            *max_radius as u32 - state
                         } else {
-                            2 * *max_radius as u32 - state - 1
+                            state - *max_radius as u32
                         };
 
                         let radius = (progress + 1) as Real;

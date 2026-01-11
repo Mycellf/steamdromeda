@@ -9,6 +9,7 @@ pub struct Camera {
     pub target: Point2<Real>,
     pub screen_height: Real,
     pub render_target_size: Vector2<u32>,
+    pub blurry: bool,
 }
 
 impl Default for Camera {
@@ -18,6 +19,7 @@ impl Default for Camera {
             target: point![0.0, 0.0],
             screen_height: 256.0,
             render_target_size: vector![0, 0],
+            blurry: false,
         }
     }
 }
@@ -34,7 +36,9 @@ impl Camera {
                 new_render_target_size.x,
                 new_render_target_size.y,
             );
-            render_target.texture.set_filter(FilterMode::Nearest);
+            if !self.blurry {
+                render_target.texture.set_filter(FilterMode::Nearest);
+            }
 
             self.inner.render_target = Some(render_target);
         }
@@ -46,6 +50,18 @@ impl Camera {
         self.inner.zoom = self.render_target_size.map(|x| 2.0 / x as f32).into();
 
         macroquad::camera::set_camera(&self.inner);
+    }
+
+    pub fn set_blurry(&mut self, blurry: bool) {
+        self.blurry = blurry;
+
+        if let Some(render_target) = &self.inner.render_target {
+            render_target.texture.set_filter(if self.blurry {
+                FilterMode::Linear
+            } else {
+                FilterMode::Nearest
+            });
+        }
     }
 
     pub fn finish_drawing(&mut self) {

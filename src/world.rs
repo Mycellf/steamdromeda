@@ -248,6 +248,8 @@ impl World {
                 } else {
                     self.paused ^= true;
                 }
+
+                self.camera.set_blurry(self.paused);
             }
             KeyCode::F3 => {
                 self.debug ^= true;
