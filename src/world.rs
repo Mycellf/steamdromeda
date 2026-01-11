@@ -37,6 +37,11 @@ impl World {
             toml::de::from_str(include_str!("../resources/tiles/corner_pipe.toml")).unwrap(),
         );
 
+        let small_fan = physics
+            .tiles
+            .inner
+            .insert(toml::de::from_str(include_str!("../resources/tiles/small_fan.toml")).unwrap());
+
         let big_fan = physics
             .tiles
             .inner
@@ -110,7 +115,7 @@ impl World {
                 (point![3, 1], big_hull, TileDirection::Default),
                 (point![5, 1], big_hull, TileDirection::Default),
                 (point![7, 1], big_hull, TileDirection::Default),
-                (point![0, -1], big_fan, TileDirection::Clockwise),
+                (point![0, 0], small_fan, TileDirection::Clockwise),
                 (point![3, -1], big_fan, TileDirection::Clockwise),
             ],
         );

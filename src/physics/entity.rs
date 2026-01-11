@@ -14,7 +14,7 @@ use slotmap::new_key_type;
 use crate::physics::{
     Real, TILE_SIZE_PIXELS, TileKindSet,
     bounding_box::BoundingBox,
-    entity::tile::{EntityTileData, EntityTileShape},
+    entity::tile::{EntityTileData, EntityTileShape, TileElement},
     rapier_info::RapierInfo,
 };
 
@@ -189,7 +189,7 @@ impl Entity {
                 EntityTileShape {
                     kind,
                     shape,
-                    direction,
+                    direction: tile_direction,
                     ..
                 },
             origin,
@@ -198,7 +198,7 @@ impl Entity {
             let world_origin = Point2::from(rapier.rigid_bodies[self.rigid_body].translation())
                 + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
 
-            let Some(kind) = tiles.inner.get(*kind) else {
+            let Some(tile_kind) = tiles.inner.get(*kind) else {
                 // This tile's kind is invalid, so just draw a rectangle over each of its tiles
                 for offset in shape.offsets() {
                     let corner = world_origin + offset.map(|x| x as Real);
@@ -215,15 +215,15 @@ impl Entity {
                 continue;
             };
 
-            let collider = &kind.colliders;
+            let collider = &tile_kind.colliders;
 
             let size = shape.bounds().size.map(|x| x as Real * TILE_SIZE_PIXELS);
 
             for (i, &(offset, cuboid)) in collider.iter().enumerate().rev() {
-                let half_extents = direction.rotate_bounds(Vector2::from(cuboid.half_extents));
+                let half_extents = tile_direction.rotate_bounds(Vector2::from(cuboid.half_extents));
 
                 let min_corner = world_origin
-                    + direction.rotate_point_into_bounds(size, offset).coords
+                    + tile_direction.rotate_point_into_bounds(size, offset).coords
                     - half_extents;
                 let size = half_extents * 2.0;
                 let t = (i % 4) as f32 / 4.0;
@@ -239,6 +239,40 @@ impl Entity {
                     2.0,
                     color,
                 );
+            }
+
+            for TileElement {
+                position,
+                kind,
+                data_start: _,
+            } in &tile_kind.elements
+            {
+                match kind {
+                    tile::TileElementKind::FanBlade {
+                        radius,
+                        ms_per_turn: _,
+                        direction: element_direction,
+                    } => {
+                        let direction = element_direction.rotate_by(*tile_direction);
+                        let bounds = BoundingBox {
+                            min: point![position.x, position.y - *radius as Real],
+                            max: point![position.x + 1.0, position.y + *radius as Real],
+                        }
+                        .rotate_within_by(BoundingBox::new(point![0.0, 0.0], size), direction)
+                        .translate(world_origin.coords);
+
+                        macroquad::shapes::draw_rectangle(
+                            bounds.min.x as f32,
+                            bounds.min.y as f32,
+                            bounds.size().x as f32,
+                            bounds.size().y as f32,
+                            match self.kind {
+                                EntityKind::Dynamic => Color::new(1.0, 0.0, 1.0, 1.0),
+                                EntityKind::Fixed => Color::new(0.0, 1.0, 1.0, 1.0),
+                            },
+                        );
+                    }
+                }
             }
         }
     }

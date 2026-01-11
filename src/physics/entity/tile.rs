@@ -83,9 +83,9 @@ pub enum TileConnection {
 
 #[derive(Clone, Copy, Debug)]
 pub struct TileElement {
-    position: Point2<Real>,
-    kind: TileElementKind,
-    data_start: u8,
+    pub position: Point2<Real>,
+    pub kind: TileElementKind,
+    pub data_start: u8,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

@@ -1,7 +1,7 @@
 use miscellaneous_grids::tile_rect::TileRect;
 use nalgebra::{Point2, Vector2, point};
 
-use crate::physics::Real;
+use crate::physics::{Real, entity::tile::TileDirection};
 
 #[derive(Clone, Copy, Debug)]
 pub struct BoundingBox {
@@ -137,5 +137,14 @@ impl BoundingBox {
 
     pub fn rotate_counter_clockwise_within(&self, bounds: BoundingBox) -> Self {
         self.map_corners(|corner| bounds.rotate_point_counter_clockwise(corner))
+    }
+
+    pub fn rotate_within_by(&self, bounds: BoundingBox, direction: TileDirection) -> Self {
+        let mut bounds_acc = *self;
+        for _ in 0..direction as usize {
+            bounds_acc = bounds_acc.rotate_counter_clockwise_within(bounds);
+        }
+
+        bounds_acc
     }
 }
