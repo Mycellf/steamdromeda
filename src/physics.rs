@@ -2,14 +2,14 @@ pub mod bounding_box;
 pub mod entity;
 pub mod rapier_info;
 
-use nalgebra::{Vector2, vector};
+use nalgebra::{Point2, Vector2, vector};
 use rapier2d_f64::prelude::IntegrationParameters;
 use slotmap::SlotMap;
 
 use crate::{
     UPDATE_DT,
     physics::{
-        entity::{Entity, EntityKey, tile::TileKindSet},
+        entity::{Entity, EntityKey, EntityKind, tile::TileKindSet},
         rapier_info::RapierInfo,
     },
 };
@@ -56,8 +56,87 @@ impl Physics {
 
         self.rapier.step();
 
+        self.update_display_positions();
+
         for (_, entity) in &mut self.entities {
             entity.step_after(&mut self.rapier, &self.tiles);
+        }
+    }
+
+    pub fn update_display_positions(&mut self) {
+        for (_, entity) in &mut self.entities {
+            entity.display_position = self.rapier.rigid_bodies[entity.rigid_body]
+                .translation()
+                .into();
+        }
+
+        for contact_pair in self.rapier.narrow_phase.contact_pairs() {
+            let Some(rigid_body1) = self.rapier.colliders[contact_pair.collider1].parent() else {
+                continue;
+            };
+            let Some(rigid_body2) = self.rapier.colliders[contact_pair.collider2].parent() else {
+                continue;
+            };
+
+            let entity_1 = unsafe {
+                std::mem::transmute::<u64, EntityKey>(
+                    self.rapier.rigid_bodies[rigid_body1].user_data as u64,
+                )
+            };
+
+            let entity_2 = unsafe {
+                std::mem::transmute::<u64, EntityKey>(
+                    self.rapier.rigid_bodies[rigid_body2].user_data as u64,
+                )
+            };
+
+            let Some([entity_1, entity_2]) = self.entities.get_disjoint_mut([entity_1, entity_2])
+            else {
+                continue;
+            };
+
+            if entity_1.kind == EntityKind::Fixed || entity_2.kind == EntityKind::Fixed {
+                continue;
+            }
+
+            let (heaviest, lightest) = if entity_1.mass > entity_2.mass {
+                (entity_1, entity_2)
+            } else {
+                (entity_2, entity_1)
+            };
+
+            for manifold in &contact_pair.manifolds {
+                if manifold
+                    .data
+                    .solver_contacts
+                    .iter()
+                    .all(|contact| contact.dist > 0.5)
+                {
+                    continue;
+                }
+
+                let normal = Vector2::from(manifold.data.normal);
+
+                if normal.x.abs() < Real::EPSILON {
+                } else if normal.y.abs() <= Real::EPSILON {
+                }
+
+                let reference = Point2::from(heaviest.display_position);
+                let position = Point2::from(lightest.display_position);
+
+                let difference = position - reference;
+
+                let rounded = reference
+                    + Vector2::from_fn(|i, _| {
+                        if normal[i] <= Real::EPSILON {
+                            difference[i].round()
+                        } else {
+                            difference[i]
+                        }
+                    });
+
+                lightest.display_position = rounded;
+            }
         }
     }
 }

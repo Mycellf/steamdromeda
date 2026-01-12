@@ -10,7 +10,7 @@ use crate::{
     UPDATE_DT,
     camera::Camera,
     physics::{
-        PIXELS_PER_METER, Physics, Real, TILE_SIZE_PIXELS,
+        Physics, Real, TILE_SIZE_PIXELS,
         entity::{
             Entity, EntityKey, EntityKind,
             tile::{EntityTileData, TileDirection, TileKindKey, TileMaterial},
@@ -94,28 +94,30 @@ impl World {
 
         let mut insert_entity =
             |kind, position, extra: &[(TileIndex, TileKindKey, TileMaterial, TileDirection)]| {
-                let mut entity = Entity::new(&mut physics.rapier, kind, position);
+                physics.entities.insert_with_key(|key| {
+                    let mut entity = Entity::new(key, &mut physics.rapier, kind, position);
 
-                for (position, kind, material, direction) in
-                    default_tiles.into_iter().chain(extra.iter().copied())
-                {
-                    entity.tiles.insert_tile_overwriting(
-                        position - physics.tiles.inner[kind].shape.offset(),
-                        EntityTileData {
-                            temperature: 0,
-                            material,
-                            animation_state: 0,
-                            collider_start: 0,
-                        },
-                        physics.tiles.get_tile_shape(kind, direction).unwrap(),
-                    );
-                }
+                    for (position, kind, material, direction) in
+                        default_tiles.into_iter().chain(extra.iter().copied())
+                    {
+                        entity.tiles.insert_tile_overwriting(
+                            position - physics.tiles.inner[kind].shape.offset(),
+                            EntityTileData {
+                                temperature: 0,
+                                material,
+                                animation_state: 0,
+                                collider_start: 0,
+                            },
+                            physics.tiles.get_tile_shape(kind, direction).unwrap(),
+                        );
+                    }
 
-                entity.tiles.shrink_to_fit();
+                    entity.tiles.shrink_to_fit();
 
-                entity.update_colliders(&mut physics.rapier, &physics.tiles);
+                    entity.update_colliders(&mut physics.rapier, &physics.tiles);
 
-                physics.entities.insert(entity)
+                    entity
+                })
             };
 
         #[rustfmt::skip]
@@ -218,9 +220,9 @@ impl World {
 
         if self.follow {
             let target = &self.physics.entities[self.follow_target];
-            let target_position = target.world_bounding_box(&self.physics.rapier).center();
+            let size = target.local_bounding_box().size();
 
-            self.camera.target = target_position.map(|x| x.round());
+            self.camera.target = (target.display_position + size / 2.0).map(|x| x.round());
         } else {
             self.camera.target +=
                 self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
@@ -233,12 +235,7 @@ impl World {
         macroquad::window::clear_background(SKY_COLOR);
 
         for (_, entity) in &self.physics.entities {
-            entity.draw(
-                &self.physics.rapier,
-                &self.physics.tiles,
-                &self.tile_atlas,
-                self.debug,
-            );
+            entity.draw(&self.physics.tiles, &self.tile_atlas, self.debug);
         }
 
         self.camera.finish_drawing();

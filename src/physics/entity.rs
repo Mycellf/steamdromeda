@@ -31,6 +31,8 @@ use crate::{
 
 #[derive(Debug)]
 pub struct Entity {
+    pub display_position: Point2<Real>,
+
     pub tiles: MultiTileGrid<EntityTileData, EntityTileShape>,
     pub kind: EntityKind,
 
@@ -52,20 +54,32 @@ pub enum EntityKind {
 }
 
 impl Entity {
-    pub fn new(rapier: &mut RapierInfo, kind: EntityKind, position: Point2<Real>) -> Self {
+    pub fn new(
+        key: EntityKey,
+        rapier: &mut RapierInfo,
+        kind: EntityKind,
+        position: Point2<Real>,
+    ) -> Self {
+        let rigid_body = rapier.rigid_bodies.insert(
+            match kind {
+                EntityKind::Fixed => RigidBodyBuilder::fixed(),
+                EntityKind::Dynamic => RigidBodyBuilder::dynamic(),
+            }
+            .translation(position.into())
+            .lock_rotations()
+            .linear_damping(0.1),
+        );
+
+        rapier.rigid_bodies[rigid_body].user_data =
+            unsafe { std::mem::transmute::<EntityKey, u64>(key) as u128 };
+
         Self {
+            display_position: position,
+
             tiles: MultiTileGrid::default(),
             kind,
 
-            rigid_body: rapier.rigid_bodies.insert(
-                match kind {
-                    EntityKind::Fixed => RigidBodyBuilder::fixed(),
-                    EntityKind::Dynamic => RigidBodyBuilder::dynamic(),
-                }
-                .translation(position.into())
-                .lock_rotations()
-                .linear_damping(0.1),
-            ),
+            rigid_body,
             collider: None,
 
             mass: 0.0,
@@ -183,13 +197,7 @@ impl Entity {
 
     pub fn step_after(&mut self, _rapier: &mut RapierInfo, _tiles: &TileKindSet) {}
 
-    pub fn draw(
-        &self,
-        rapier: &RapierInfo,
-        tiles: &TileKindSet,
-        tile_atlas: &Texture2D,
-        debug: bool,
-    ) {
+    pub fn draw(&self, tiles: &TileKindSet, tile_atlas: &Texture2D, debug: bool) {
         for IndexedTile {
             tile: tile @ EntityTileData { material, .. },
             shape:
@@ -202,8 +210,8 @@ impl Entity {
             origin,
         } in &self.tiles
         {
-            let world_origin = Point2::from(rapier.rigid_bodies[self.rigid_body].translation())
-                + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
+            let world_origin =
+                self.display_position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
 
             let Some(tile_kind) = tiles.inner.get(*kind) else {
                 // This tile's kind is invalid, so just draw a rectangle over each of its tiles
