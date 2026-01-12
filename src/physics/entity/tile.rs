@@ -47,6 +47,8 @@ pub struct TileKind {
     pub name: String,
     pub display: String,
 
+    pub layer: u8,
+
     pub rotate_textures: bool,
     pub textures: TileDirectionSet<Point2<Real>>,
 

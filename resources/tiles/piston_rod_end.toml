@@ -2,6 +2,8 @@ name = "piston_rod_end"
 display = "Piston Rod End"
 shape = "Rect1x1"
 
+layer = 0
+
 texture.origin = [120, 0]
 
 materials = ["Brass", "Electrum"]

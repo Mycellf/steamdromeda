@@ -34,7 +34,7 @@ pub struct Entity {
     pub display_position: Point2<Real>,
     pub corrected_display_position: Point2<Real>,
 
-    pub tiles: MultiTileGrid<EntityTileData, EntityTileShape>,
+    pub tiles: EntityTiles,
     pub kind: EntityKind,
 
     pub rigid_body: RigidBodyHandle,
@@ -79,7 +79,7 @@ impl Entity {
             display_position: position,
             corrected_display_position: position,
 
-            tiles: MultiTileGrid::default(),
+            tiles: EntityTiles::default(),
             kind,
 
             rigid_body,
@@ -104,7 +104,7 @@ impl Entity {
                     ..
                 },
             origin: _,
-        } in &mut self.tiles
+        } in &mut self.tiles.inner
         {
             let Some(tile_kind) = tiles.inner.get(*kind) else {
                 continue;
@@ -201,158 +201,6 @@ impl Entity {
 
     pub fn step_after(&mut self, _rapier: &mut RapierInfo, _tiles: &TileKindSet) {}
 
-    pub fn draw(&self, tiles: &TileKindSet, tile_atlas: &Texture2D, debug: bool) {
-        for IndexedTile {
-            tile: tile @ EntityTileData { material, .. },
-            shape:
-                EntityTileShape {
-                    kind,
-                    shape,
-                    direction: tile_direction,
-                    ..
-                },
-            origin,
-        } in &self.tiles
-        {
-            let world_origin = self.corrected_display_position
-                + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
-
-            let Some(tile_kind) = tiles.inner.get(*kind) else {
-                // This tile's kind is invalid, so just draw a rectangle over each of its tiles
-                for offset in shape.offsets() {
-                    let corner = world_origin + offset.map(|x| x as Real);
-
-                    macroquad::shapes::draw_rectangle(
-                        corner.x as f32,
-                        corner.y as f32,
-                        TILE_SIZE_PIXELS as f32,
-                        TILE_SIZE_PIXELS as f32,
-                        Color::new(1.0, 0.0, 0.0, 0.75),
-                    );
-                }
-
-                continue;
-            };
-
-            let collider = &tile_kind.colliders;
-
-            let size = shape.pixel_size();
-
-            let texture_size = if tile_kind.rotate_textures {
-                tile_direction.inverse().rotate_bounds(size)
-            } else {
-                size
-            };
-
-            let mut texture_origin = tile_kind.textures[*tile_direction]
-                .unwrap_or_else(|| tile_kind.textures[TileDirection::Default].unwrap());
-
-            texture_origin.y +=
-                texture_size.y * tile_kind.materials[*material].unwrap_or_default() as Real;
-
-            let bounds = Rect {
-                x: texture_origin.x as f32,
-                y: texture_origin.y as f32,
-                w: texture_size.x as f32,
-                h: texture_size.y as f32,
-            };
-
-            let corner = world_origin
-                + if tile_kind.rotate_textures {
-                    tile_direction.rotate_point_into_bounds(size, point![0.0, 0.0])
-                } else {
-                    point![0.0, 0.0]
-                }
-                .coords;
-
-            macroquad::texture::draw_texture_ex(
-                tile_atlas,
-                corner.x as f32,
-                corner.y as f32,
-                Color::new(1.0, 1.0, 1.0, 1.0),
-                DrawTextureParams {
-                    source: Some(bounds),
-                    rotation: tile_kind
-                        .rotate_textures
-                        .then(|| tile_direction.angle() as f32)
-                        .unwrap_or_default(),
-                    pivot: Some(corner.map(|x| x as f32).into()),
-                    flip_y: true,
-                    ..Default::default()
-                },
-            );
-
-            if debug {
-                for (i, &(offset, cuboid)) in collider.iter().enumerate().rev() {
-                    let half_extents =
-                        tile_direction.rotate_bounds(Vector2::from(cuboid.half_extents));
-
-                    let min_corner = world_origin
-                        + tile_direction.rotate_point_into_bounds(size, offset).coords
-                        - half_extents;
-                    let size = half_extents * 2.0;
-                    let t = (i % 4) as f32 / 4.0;
-                    let color = match self.kind {
-                        EntityKind::Dynamic => Color::new(1.0 - t, 0.0, 1.0, 1.0),
-                        EntityKind::Fixed => Color::new(1.0 - t, 0.0, 0.0, 1.0),
-                    };
-                    macroquad::shapes::draw_rectangle_lines(
-                        min_corner.x as f32,
-                        min_corner.y as f32,
-                        size.x as f32,
-                        size.y as f32,
-                        2.0,
-                        color,
-                    );
-                }
-            }
-
-            for TileElement {
-                position,
-                kind,
-                data_start,
-            } in &tile_kind.elements
-            {
-                match kind {
-                    TileElementKind::FanBlade {
-                        radius: max_radius,
-                        turn_speed: _,
-                        direction: element_direction,
-                        drag: _,
-                    } => {
-                        let state = tile
-                            .get_animation_state(*data_start, kind.num_animation_bits())
-                            / TileElementKind::FAN_MOTION_SUBSTEPS;
-
-                        let progress = if state < *max_radius as u32 {
-                            *max_radius as u32 - state - 1
-                        } else {
-                            state - *max_radius as u32
-                        };
-
-                        let radius = (progress + 1) as Real;
-
-                        let direction = element_direction.rotate_by(*tile_direction);
-                        let bounds = BoundingBox {
-                            min: point![position.x, position.y - radius],
-                            max: point![position.x + 1.0, position.y + radius],
-                        }
-                        .map_corners(|corner| direction.rotate_point_into_bounds(size, corner))
-                        .translate(world_origin.coords);
-
-                        macroquad::shapes::draw_rectangle(
-                            bounds.min.x as f32,
-                            bounds.min.y as f32,
-                            bounds.size().x as f32,
-                            bounds.size().y as f32,
-                            kind.color(),
-                        );
-                    }
-                }
-            }
-        }
-    }
-
     pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
         let mut shapes = Vec::new();
         self.mass = 0.0;
@@ -361,7 +209,7 @@ impl Entity {
             tile,
             shape,
             origin,
-        } in self.tiles.iter_mut()
+        } in &mut self.tiles.inner
         {
             let Some(tile_kind) = tiles.inner.get(shape.kind) else {
                 continue;
@@ -433,7 +281,7 @@ impl Entity {
     }
 
     pub fn local_bounding_box(&self) -> BoundingBox {
-        self.tile_rect_to_local(self.tiles.bounds())
+        self.tile_rect_to_local(self.tiles.inner.bounds())
     }
 
     pub fn tile_rect_to_local(&self, tile_rect: TileRect) -> BoundingBox {
@@ -470,4 +318,174 @@ impl Entity {
     pub fn local_point_to_world(&self, rapier: &RapierInfo, point: Point2<Real>) -> Point2<Real> {
         point + Vector2::from(rapier.rigid_bodies[self.rigid_body].translation())
     }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct EntityTiles {
+    pub inner: MultiTileGrid<EntityTileData, EntityTileShape>,
+}
+
+impl EntityTiles {
+    pub fn draw(
+        &self,
+        tiles: &TileKindSet,
+        tile_atlas: &Texture2D,
+        debug: bool,
+        layer: u8,
+        color: Color,
+        position: Point2<Real>,
+    ) {
+        for IndexedTile {
+            tile: tile @ EntityTileData { material, .. },
+            shape:
+                EntityTileShape {
+                    kind,
+                    shape,
+                    direction: tile_direction,
+                    ..
+                },
+            origin,
+        } in &self.inner
+        {
+            let world_origin = position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
+
+            let Some(tile_kind) = tiles.inner.get(*kind) else {
+                // This tile's kind is invalid, so just draw a rectangle over each of its tiles
+                for offset in shape.offsets() {
+                    let corner = world_origin + offset.map(|x| x as Real);
+
+                    macroquad::shapes::draw_rectangle(
+                        corner.x as f32,
+                        corner.y as f32,
+                        TILE_SIZE_PIXELS as f32,
+                        TILE_SIZE_PIXELS as f32,
+                        Color::new(1.0, 0.0, 0.0, 0.75),
+                    );
+                }
+
+                continue;
+            };
+
+            if tile_kind.layer != layer {
+                continue;
+            }
+
+            let collider = &tile_kind.colliders;
+
+            let size = shape.pixel_size();
+
+            let texture_size = if tile_kind.rotate_textures {
+                tile_direction.inverse().rotate_bounds(size)
+            } else {
+                size
+            };
+
+            let mut texture_origin = tile_kind.textures[*tile_direction]
+                .unwrap_or_else(|| tile_kind.textures[TileDirection::Default].unwrap());
+
+            texture_origin.y +=
+                texture_size.y * tile_kind.materials[*material].unwrap_or_default() as Real;
+
+            let bounds = Rect {
+                x: texture_origin.x as f32,
+                y: texture_origin.y as f32,
+                w: texture_size.x as f32,
+                h: texture_size.y as f32,
+            };
+
+            let corner = world_origin
+                + if tile_kind.rotate_textures {
+                    tile_direction.rotate_point_into_bounds(size, point![0.0, 0.0])
+                } else {
+                    point![0.0, 0.0]
+                }
+                .coords;
+
+            macroquad::texture::draw_texture_ex(
+                tile_atlas,
+                corner.x as f32,
+                corner.y as f32,
+                color,
+                DrawTextureParams {
+                    source: Some(bounds),
+                    rotation: tile_kind
+                        .rotate_textures
+                        .then(|| tile_direction.angle() as f32)
+                        .unwrap_or_default(),
+                    pivot: Some(corner.map(|x| x as f32).into()),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
+
+            if debug {
+                for (i, &(offset, cuboid)) in collider.iter().enumerate().rev() {
+                    let half_extents =
+                        tile_direction.rotate_bounds(Vector2::from(cuboid.half_extents));
+
+                    let min_corner = world_origin
+                        + tile_direction.rotate_point_into_bounds(size, offset).coords
+                        - half_extents;
+                    let size = half_extents * 2.0;
+                    let t = (i % 4) as f32 / 4.0;
+                    macroquad::shapes::draw_rectangle_lines(
+                        min_corner.x as f32,
+                        min_corner.y as f32,
+                        size.x as f32,
+                        size.y as f32,
+                        2.0,
+                        Color::new(1.0 - t, 0.0, 1.0, 1.0),
+                    );
+                }
+            }
+
+            for TileElement {
+                position,
+                kind,
+                data_start,
+            } in &tile_kind.elements
+            {
+                match kind {
+                    TileElementKind::FanBlade {
+                        radius: max_radius,
+                        turn_speed: _,
+                        direction: element_direction,
+                        drag: _,
+                    } => {
+                        let state = tile
+                            .get_animation_state(*data_start, kind.num_animation_bits())
+                            / TileElementKind::FAN_MOTION_SUBSTEPS;
+
+                        let progress = if state < *max_radius as u32 {
+                            *max_radius as u32 - state - 1
+                        } else {
+                            state - *max_radius as u32
+                        };
+
+                        let radius = (progress + 1) as Real;
+
+                        let direction = element_direction.rotate_by(*tile_direction);
+                        let bounds = BoundingBox {
+                            min: point![position.x, position.y - radius],
+                            max: point![position.x + 1.0, position.y + radius],
+                        }
+                        .map_corners(|corner| direction.rotate_point_into_bounds(size, corner))
+                        .translate(world_origin.coords);
+
+                        macroquad::shapes::draw_rectangle(
+                            bounds.min.x as f32,
+                            bounds.min.y as f32,
+                            bounds.size().x as f32,
+                            bounds.size().y as f32,
+                            mul_colors(kind.color(), color),
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn mul_colors(lhs: Color, rhs: Color) -> Color {
+    Color::new(lhs.r * rhs.r, lhs.g * rhs.g, lhs.b * rhs.b, lhs.a * rhs.a)
 }

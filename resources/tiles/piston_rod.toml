@@ -2,6 +2,8 @@ name = "piston_rod"
 display = "Piston Rod"
 shape = "Rect1x1"
 
+layer = 0
+
 texture.origin = [128, 0]
 
 materials = ["Brass", "Electrum", "ElectrumTransition"]

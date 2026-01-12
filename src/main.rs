@@ -1,4 +1,5 @@
 pub(crate) mod camera;
+pub(crate) mod editor;
 pub(crate) mod physics;
 pub(crate) mod world;
 
@@ -28,7 +29,9 @@ fn config() -> Conf {
 
 #[macroquad::main(config)]
 async fn main() {
-    let mut state = State::new();
+    let Some(mut state) = State::new() else {
+        return;
+    };
 
     let mut mouse_position = point![0.0, 0.0];
 
@@ -89,13 +92,13 @@ pub(crate) struct State {
 }
 
 impl State {
-    fn new() -> Self {
-        State {
+    fn new() -> Option<Self> {
+        Some(State {
             fullscreen: START_IN_FULLSCREEN,
 
-            world: World::new(),
+            world: World::new()?,
             update_time: 0.0,
-        }
+        })
     }
 }
 

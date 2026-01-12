@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+include_dir = "0.7.4"
 macroquad = "0.4.14"
 miscellaneous_grids = { path = "../miscellaneous_grids" }
 nalgebra = { version = "0.34.1", features = ["convert-glam027"] }

@@ -2,6 +2,8 @@ name = "piston_rod_attachment"
 display = "Piston Rod Attachment"
 shape = "Rect1x1"
 
+layer = 0
+
 texture.origin = [136, 0]
 
 materials = ["Brass", "Electrum", "ElectrumTransition"]

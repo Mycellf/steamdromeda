@@ -23,6 +23,7 @@ pub struct TileKindDeserialize {
     display: String,
     shape: TileShapeKind,
 
+    layer: Option<u8>,
     texture: TextureDeserialize,
 
     materials: Vec<TileMaterial>,
@@ -167,6 +168,8 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         Ok(TileKind {
             name: deserialized.name,
             display: deserialized.display,
+
+            layer: deserialized.layer.unwrap_or(1),
 
             rotate_textures: deserialized.texture.rotate,
             textures,
