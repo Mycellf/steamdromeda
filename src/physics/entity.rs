@@ -141,6 +141,8 @@ impl Entity {
 
                         let turn_speed = (*turn_speed as u32 * SPEED_MULTIPLE) as Real;
 
+                        motion = motion.clamp(-turn_speed * 0.5, turn_speed * 0.5);
+
                         if active {
                             motion = motion.max(0.0);
                             motion += turn_speed;
@@ -151,8 +153,6 @@ impl Entity {
                         } else {
                             macroquad::rand::gen_range(0.0, 0.05)
                         };
-
-                        motion = motion.clamp(-turn_speed, turn_speed * 2.0);
 
                         let random_state = macroquad::rand::gen_range(1, 100);
                         let mut integer_part = motion.abs().floor() as u32;
