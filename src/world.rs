@@ -222,7 +222,7 @@ impl World {
             let target = &self.physics.entities[self.follow_target];
             let size = target.local_bounding_box().size();
 
-            self.camera.target = (target.display_position + size / 2.0).map(|x| x.round());
+            self.camera.target = (target.corrected_display_position + size / 2.0).map(|x| x.round());
         } else {
             self.camera.target +=
                 self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;

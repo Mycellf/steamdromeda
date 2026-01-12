@@ -68,8 +68,16 @@ impl Physics {
             entity.display_position = self.rapier.rigid_bodies[entity.rigid_body]
                 .translation()
                 .into();
+            entity.corrected_display_position = entity.display_position;
+            entity.connected_mass = entity.mass;
         }
 
+        for _ in 0..5 {
+            self.iterate_display_positions();
+        }
+    }
+
+    pub fn iterate_display_positions(&mut self) {
         for contact_pair in self.rapier.narrow_phase.contact_pairs() {
             let Some(rigid_body1) = self.rapier.colliders[contact_pair.collider1].parent() else {
                 continue;
@@ -99,11 +107,14 @@ impl Physics {
                 continue;
             }
 
-            let (heaviest, lightest) = if entity_1.mass > entity_2.mass {
+            let (heaviest, lightest) = if entity_1.connected_mass > entity_2.connected_mass {
                 (entity_1, entity_2)
             } else {
                 (entity_2, entity_1)
             };
+
+            heaviest.connected_mass += lightest.mass;
+            lightest.connected_mass = heaviest.connected_mass;
 
             for manifold in &contact_pair.manifolds {
                 if manifold
@@ -117,11 +128,7 @@ impl Physics {
 
                 let normal = Vector2::from(manifold.data.normal);
 
-                if normal.x.abs() < Real::EPSILON {
-                } else if normal.y.abs() <= Real::EPSILON {
-                }
-
-                let reference = Point2::from(heaviest.display_position);
+                let reference = Point2::from(heaviest.corrected_display_position);
                 let position = Point2::from(lightest.display_position);
 
                 let difference = position - reference;
@@ -135,7 +142,7 @@ impl Physics {
                         }
                     });
 
-                lightest.display_position = rounded;
+                lightest.corrected_display_position = rounded;
             }
         }
     }

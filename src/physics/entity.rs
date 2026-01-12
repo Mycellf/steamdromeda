@@ -32,6 +32,7 @@ use crate::{
 #[derive(Debug)]
 pub struct Entity {
     pub display_position: Point2<Real>,
+    pub corrected_display_position: Point2<Real>,
 
     pub tiles: MultiTileGrid<EntityTileData, EntityTileShape>,
     pub kind: EntityKind,
@@ -41,6 +42,7 @@ pub struct Entity {
 
     /// Units = kilograms
     pub mass: Real,
+    pub connected_mass: Real,
 }
 
 new_key_type! {
@@ -75,6 +77,7 @@ impl Entity {
 
         Self {
             display_position: position,
+            corrected_display_position: position,
 
             tiles: MultiTileGrid::default(),
             kind,
@@ -83,6 +86,7 @@ impl Entity {
             collider: None,
 
             mass: 0.0,
+            connected_mass: 0.0,
         }
     }
 
@@ -210,8 +214,8 @@ impl Entity {
             origin,
         } in &self.tiles
         {
-            let world_origin =
-                self.display_position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
+            let world_origin = self.corrected_display_position
+                + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
 
             let Some(tile_kind) = tiles.inner.get(*kind) else {
                 // This tile's kind is invalid, so just draw a rectangle over each of its tiles
