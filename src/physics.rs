@@ -72,13 +72,18 @@ impl Physics {
             entity.connected_mass = entity.mass;
         }
 
-        for _ in 0..5 {
+        for _ in 0..10 {
             self.iterate_display_positions();
         }
     }
 
     pub fn iterate_display_positions(&mut self) {
-        for contact_pair in self.rapier.narrow_phase.contact_pairs() {
+        let mut contact_pairs = self.rapier.narrow_phase.contact_pairs().collect::<Vec<_>>();
+
+        while !contact_pairs.is_empty() {
+            let contact_pair =
+                contact_pairs.swap_remove(macroquad::rand::gen_range(0, contact_pairs.len() - 1));
+
             let Some(rigid_body1) = self.rapier.colliders[contact_pair.collider1].parent() else {
                 continue;
             };

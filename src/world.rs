@@ -140,7 +140,7 @@ impl World {
         for i in 0..4 {
             insert_entity(
                 EntityKind::Dynamic,
-                point![-36.0, 64.0 - i as f64 * 16.0],
+                point![-36.0, 32.0 - i as f64 * 16.0],
                 &[],
             );
         }
@@ -148,7 +148,7 @@ impl World {
         for i in 0..4 {
             insert_entity(
                 EntityKind::Dynamic,
-                point![36.0, 66.0 - i as f64 * 16.0],
+                point![36.0, 34.0 - i as f64 * 16.0],
                 &[],
             );
         }
@@ -180,16 +180,23 @@ impl World {
         ];
 
         let follow_target =
-            insert_entity(EntityKind::Dynamic, point![-8.0, -16.0], &entity_b_tiles);
+            insert_entity(EntityKind::Dynamic, point![-24.0, 64.0], &entity_b_tiles);
 
-        // physics.rapier.impulse_joints.insert(
-        //     physics.entities[key_a].rigid_body,
-        //     physics.entities[key_b].rigid_body,
-        //     PrismaticJointBuilder::new(vector![1.0, 0.0].into())
-        //         .local_anchor1(point![0.0, 0.0].into())
-        //         .local_anchor2(point![0.0, 0.0].into()),
-        //     true,
-        // );
+        #[rustfmt::skip]
+        let ground_tiles = [
+            (point![3, 1], big_hull, TileMaterial::Copper, TileDirection::Default),
+            (point![5, 1], big_hull, TileMaterial::Copper, TileDirection::Default),
+            (point![-2, 1], tee_pipe, TileMaterial::Copper, TileDirection::Flipped),
+            (point![-3, 1], straight_pipe, TileMaterial::Copper, TileDirection::Default),
+            (point![-4, 1], straight_pipe, TileMaterial::Copper, TileDirection::Default),
+            (point![-5, 1], straight_pipe, TileMaterial::Copper, TileDirection::Default),
+            (point![-6, 1], straight_pipe, TileMaterial::Copper, TileDirection::Default),
+            (point![-7, 1], straight_pipe, TileMaterial::Copper, TileDirection::Default),
+            (point![-8, 1], corner_pipe, TileMaterial::Copper, TileDirection::Clockwise),
+            (point![-8, 0], hull, TileMaterial::Copper, TileDirection::Default),
+        ];
+
+        insert_entity(EntityKind::Fixed, point![0.0, -96.0], &ground_tiles);
 
         let tile_atlas = Texture2D::from_file_with_format(TILE_ATLAS, None);
 
