@@ -3,7 +3,7 @@ pub mod entity;
 pub mod rapier_info;
 
 use nalgebra::{Point2, Vector2, vector};
-use rapier2d_f64::prelude::IntegrationParameters;
+use rapier2d_f64::prelude::{ContactPair, IntegrationParameters};
 use slotmap::SlotMap;
 
 use crate::{
@@ -72,82 +72,82 @@ impl Physics {
             entity.connected_mass = entity.mass;
         }
 
+        let contact_pairs = self.rapier.narrow_phase.contact_pairs().collect::<Vec<_>>();
+
         for _ in 0..10 {
-            self.iterate_display_positions();
-        }
-    }
+            let mut contact_pairs = contact_pairs.clone();
+            while !contact_pairs.is_empty() {
+                let contact_pair = contact_pairs
+                    .swap_remove(macroquad::rand::gen_range(0, contact_pairs.len() - 1));
 
-    pub fn iterate_display_positions(&mut self) {
-        let mut contact_pairs = self.rapier.narrow_phase.contact_pairs().collect::<Vec<_>>();
+                let Some(rigid_body1) = self.rapier.colliders[contact_pair.collider1].parent()
+                else {
+                    continue;
+                };
+                let Some(rigid_body2) = self.rapier.colliders[contact_pair.collider2].parent()
+                else {
+                    continue;
+                };
 
-        while !contact_pairs.is_empty() {
-            let contact_pair =
-                contact_pairs.swap_remove(macroquad::rand::gen_range(0, contact_pairs.len() - 1));
+                let entity_1 = unsafe {
+                    std::mem::transmute::<u64, EntityKey>(
+                        self.rapier.rigid_bodies[rigid_body1].user_data as u64,
+                    )
+                };
 
-            let Some(rigid_body1) = self.rapier.colliders[contact_pair.collider1].parent() else {
-                continue;
-            };
-            let Some(rigid_body2) = self.rapier.colliders[contact_pair.collider2].parent() else {
-                continue;
-            };
+                let entity_2 = unsafe {
+                    std::mem::transmute::<u64, EntityKey>(
+                        self.rapier.rigid_bodies[rigid_body2].user_data as u64,
+                    )
+                };
 
-            let entity_1 = unsafe {
-                std::mem::transmute::<u64, EntityKey>(
-                    self.rapier.rigid_bodies[rigid_body1].user_data as u64,
-                )
-            };
+                let Some([entity_1, entity_2]) =
+                    self.entities.get_disjoint_mut([entity_1, entity_2])
+                else {
+                    continue;
+                };
 
-            let entity_2 = unsafe {
-                std::mem::transmute::<u64, EntityKey>(
-                    self.rapier.rigid_bodies[rigid_body2].user_data as u64,
-                )
-            };
-
-            let Some([entity_1, entity_2]) = self.entities.get_disjoint_mut([entity_1, entity_2])
-            else {
-                continue;
-            };
-
-            if entity_1.kind == EntityKind::Fixed || entity_2.kind == EntityKind::Fixed {
-                continue;
-            }
-
-            let (heaviest, lightest) = if entity_1.connected_mass > entity_2.connected_mass {
-                (entity_1, entity_2)
-            } else {
-                (entity_2, entity_1)
-            };
-
-            heaviest.connected_mass += lightest.mass;
-            lightest.connected_mass = heaviest.connected_mass;
-
-            for manifold in &contact_pair.manifolds {
-                if manifold
-                    .data
-                    .solver_contacts
-                    .iter()
-                    .all(|contact| contact.dist > 0.5)
-                {
+                if entity_1.kind == EntityKind::Fixed || entity_2.kind == EntityKind::Fixed {
                     continue;
                 }
 
-                let normal = Vector2::from(manifold.data.normal);
+                let (heaviest, lightest) = if entity_1.connected_mass > entity_2.connected_mass {
+                    (entity_1, entity_2)
+                } else {
+                    (entity_2, entity_1)
+                };
 
-                let reference = Point2::from(heaviest.corrected_display_position);
-                let position = Point2::from(lightest.display_position);
+                heaviest.connected_mass += lightest.mass;
+                lightest.connected_mass = heaviest.connected_mass;
 
-                let difference = position - reference;
+                for manifold in &contact_pair.manifolds {
+                    if manifold
+                        .data
+                        .solver_contacts
+                        .iter()
+                        .all(|contact| contact.dist > 0.5)
+                    {
+                        continue;
+                    }
 
-                let rounded = reference
-                    + Vector2::from_fn(|i, _| {
-                        if normal[i] <= Real::EPSILON {
-                            difference[i].round()
-                        } else {
-                            difference[i]
-                        }
-                    });
+                    let normal = Vector2::from(manifold.data.normal);
 
-                lightest.corrected_display_position = rounded;
+                    let reference = Point2::from(heaviest.corrected_display_position);
+                    let position = Point2::from(lightest.display_position);
+
+                    let difference = position - reference;
+
+                    let rounded = reference
+                        + Vector2::from_fn(|i, _| {
+                            if normal[i] <= Real::EPSILON {
+                                difference[i].round()
+                            } else {
+                                difference[i]
+                            }
+                        });
+
+                    lightest.corrected_display_position = rounded;
+                }
             }
         }
     }
