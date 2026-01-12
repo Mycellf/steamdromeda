@@ -236,7 +236,7 @@ impl<T: 'static> Empty for TileDirectionSet<T> {
     }
 
     fn is_empty(&self) -> bool {
-        self.0.iter().any(Option::is_none)
+        self.0.iter().all(Option::is_none)
     }
 }
 
