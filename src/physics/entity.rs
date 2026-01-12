@@ -345,7 +345,7 @@ impl Entity {
                             bounds.min.y as f32,
                             bounds.size().x as f32,
                             bounds.size().y as f32,
-                            TileElementKind::FAN_COLOR,
+                            kind.color(),
                         );
                     }
                 }

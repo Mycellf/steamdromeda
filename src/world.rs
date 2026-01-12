@@ -20,8 +20,6 @@ use crate::{
 
 static TILE_ATLAS: &[u8] = include_bytes!("../resources/tile_atlas.png");
 
-pub const SKY_COLOR: Color = Color::from_hex(0x80f0ff);
-
 pub struct World {
     pub camera: Camera,
     pub physics: Physics,
@@ -222,7 +220,8 @@ impl World {
             let target = &self.physics.entities[self.follow_target];
             let size = target.local_bounding_box().size();
 
-            self.camera.target = (target.corrected_display_position + size / 2.0).map(|x| x.round());
+            self.camera.target =
+                (target.corrected_display_position + size / 2.0).map(|x| x.round());
         } else {
             self.camera.target +=
                 self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
@@ -232,7 +231,9 @@ impl World {
     pub fn draw(&mut self) {
         self.camera.start_drawing();
 
-        macroquad::window::clear_background(SKY_COLOR);
+        let sky_color = Color::from_hex(0x80f0ff);
+
+        macroquad::window::clear_background(sky_color);
 
         for (_, entity) in &self.physics.entities {
             entity.draw(&self.physics.tiles, &self.tile_atlas, self.debug);

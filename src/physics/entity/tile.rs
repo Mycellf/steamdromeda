@@ -114,8 +114,6 @@ pub enum TileFunctionKind {
 }
 
 impl TileElementKind {
-    pub const FAN_COLOR: Color = Color::from_hex(0x2c333c);
-
     pub const FAN_MOTION_SUBSTEPS: u32 = 16;
 
     pub fn num_animation_bits(&self) -> u8 {
@@ -131,6 +129,12 @@ impl TileElementKind {
             TileElementKind::FanBlade { radius, .. } => {
                 *radius as u32 * Self::FAN_MOTION_SUBSTEPS * 2
             }
+        }
+    }
+
+    pub fn color(&self) -> Color {
+        match self {
+            TileElementKind::FanBlade { .. } => Color::from_hex(0x2c333c),
         }
     }
 }
