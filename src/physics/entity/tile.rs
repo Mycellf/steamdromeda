@@ -86,8 +86,8 @@ impl TileKind {
 
     pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
         EntityTileShape {
-            kind: key,
-            shape: self.shape.rotate_by(direction),
+            tile_kind: key,
+            shape_kind: self.shape.rotate_by(direction),
             direction,
         }
     }
@@ -98,7 +98,7 @@ impl TileKind {
         position: Point2<Real>,
         EntityTileData { material, .. }: EntityTileData,
         EntityTileShape {
-            shape,
+            shape_kind: shape,
             direction: tile_direction,
             ..
         }: EntityTileShape,
@@ -283,9 +283,19 @@ impl EntityTileData {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct EntityTileShape {
-    pub kind: TileKindKey,
-    pub shape: TileShapeKind,
+    pub tile_kind: TileKindKey,
+    pub shape_kind: TileShapeKind,
     pub direction: TileDirection,
+}
+
+impl EntityTileShape {
+    pub fn rotate_counter_clockwise(self) -> Self {
+        Self {
+            tile_kind: self.tile_kind,
+            shape_kind: self.shape_kind.rotate_counter_clockwise(),
+            direction: self.direction.rotate_counter_clockwise(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -592,7 +602,7 @@ impl TileShapeKind {
 
     pub fn bounds(self) -> TileRect {
         TileRect {
-            origin: -Point2::from(self.offset()),
+            origin: Point2::from(self.offset()),
             size: self.size(),
         }
     }
@@ -684,10 +694,10 @@ impl TileShape for TileShapeKind {
 
 impl TileShape for EntityTileShape {
     fn offsets(&self) -> impl Iterator<Item = TileIndexOffset> {
-        self.shape.offsets()
+        self.shape_kind.offsets()
     }
 
     fn bounds_hint(&self) -> Option<TileRect> {
-        self.shape.bounds_hint()
+        self.shape_kind.bounds_hint()
     }
 }

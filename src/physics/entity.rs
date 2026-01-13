@@ -2,10 +2,10 @@ pub mod tile;
 
 use macroquad::{color::Color, input::KeyCode, texture::Texture2D};
 use miscellaneous_grids::{
-    multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, TileShape},
+    multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, RemovedTile, TileShape},
     tile_rect::TileRect,
 };
-use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point};
+use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};
 use rapier2d_f64::prelude::{
     ColliderBuilder, ColliderHandle, MassProperties, RigidBodyBuilder, RigidBodyHandle, SharedShape,
 };
@@ -94,7 +94,7 @@ impl Entity {
             tile,
             shape:
                 EntityTileShape {
-                    kind,
+                    tile_kind: kind,
                     direction: tile_direction,
                     ..
                 },
@@ -206,16 +206,16 @@ impl Entity {
             origin,
         } in &mut self.tiles.inner
         {
-            let Some(tile_kind) = tiles.kinds.get(shape.kind) else {
+            let Some(tile_kind) = tiles.kinds.get(shape.tile_kind) else {
                 continue;
             };
 
             self.mass += tile_kind.mass;
 
-            let origin = origin - shape.shape.offset();
+            let origin = origin + shape.shape_kind.offset();
             let local_origin = origin.map(|x| x as Real * TILE_SIZE_PIXELS);
             let tile_bounds = shape
-                .shape
+                .shape_kind
                 .bounds()
                 .size
                 .map(|x| x as Real * TILE_SIZE_PIXELS);
@@ -331,12 +331,14 @@ impl EntityTiles {
         draw_elements: bool,
         position: Point2<Real>,
     ) {
+        let position = position.map(|x| x.round());
+
         for IndexedTile {
             tile: tile_data,
             shape:
                 shape_data @ EntityTileShape {
-                    kind,
-                    shape,
+                    tile_kind: kind,
+                    shape_kind: shape,
                     direction: tile_direction,
                     ..
                 },
@@ -427,6 +429,41 @@ impl EntityTiles {
                 }
             }
         }
+    }
+
+    pub fn rotate_counter_clockwise(&self) -> Self {
+        let mut rotated = EntityTiles::default();
+
+        let bounds = self.inner.bounds();
+        let rotated_bounds = TileRect {
+            origin: point![-bounds.max_y(), bounds.min_x()],
+            size: vector![bounds.size.y, bounds.size.x],
+        };
+
+        rotated.inner.expand_to_fit_bounds(rotated_bounds);
+
+        for IndexedTile {
+            tile,
+            shape,
+            origin,
+        } in &self.inner
+        {
+            let rotated_tile = *tile;
+            let bounds_before = shape
+                .shape_kind
+                .bounds()
+                .translate(origin.coords + shape.shape_kind.offset());
+            let rotated_shape = shape.rotate_counter_clockwise();
+            let rotated_corner = point![-bounds_before.max_y(), bounds_before.min_x()];
+            let rotated_origin = rotated_corner - shape.shape_kind.offset();
+
+            rotated
+                .inner
+                .insert_tile(rotated_origin, rotated_tile, rotated_shape)
+                .expect("Rotated tiles shouldn't overlap");
+        }
+
+        rotated
     }
 }
 

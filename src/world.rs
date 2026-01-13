@@ -151,6 +151,8 @@ impl World {
             }
             _ => (),
         }
+
+        self.editor.key_down(input);
     }
 
     pub fn key_up(&mut self, input: KeyCode) {

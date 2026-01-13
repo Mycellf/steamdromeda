@@ -8,7 +8,7 @@ use miscellaneous_grids::{
     multi_tile_grid::{IndexedTile, RemovedTile, TileShape},
     tile_rect::TileRect,
 };
-use nalgebra::{Point2, Vector2, point};
+use nalgebra::{Point2, Vector2, point, vector};
 use slotmap::SlotMap;
 
 use crate::{
@@ -72,6 +72,17 @@ impl Cursor {
             (self.get_position(mouse_position).map(|x| x.round()) / TILE_SIZE_PIXELS)
                 .map(|x| x.round() as isize)
         }
+    }
+
+    pub fn rotate_by(&mut self, direction: TileDirection) {
+        for _ in 0..direction as usize {
+            self.rotate_counter_clockwise();
+        }
+    }
+
+    pub fn rotate_counter_clockwise(&mut self) {
+        self.tiles = self.tiles.rotate_counter_clockwise();
+        self.offset = vector![-self.offset.y - TILE_SIZE_PIXELS, self.offset.x];
     }
 }
 
@@ -221,6 +232,22 @@ impl Editor {
             } else {
                 self.cursor = None;
             }
+        }
+    }
+
+    pub fn key_down(&mut self, input: KeyCode) {
+        match input {
+            KeyCode::Q => {
+                if let Some(cursor) = &mut self.cursor {
+                    cursor.rotate_counter_clockwise();
+                }
+            }
+            KeyCode::E => {
+                if let Some(cursor) = &mut self.cursor {
+                    cursor.rotate_by(TileDirection::Clockwise);
+                }
+            }
+            _ => (),
         }
     }
 
