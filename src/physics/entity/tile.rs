@@ -267,7 +267,7 @@ impl TileElementKind {
     pub fn color(&self) -> Color {
         match self {
             TileElementKind::FanBlade { .. } => Color::from_hex(0x2c333c),
-            TileElementKind::Pins { .. } => Color::from_hex(0x2c333c),
+            TileElementKind::Pins { .. } => Color::from_hex(0xffc85c),
         }
     }
 }
