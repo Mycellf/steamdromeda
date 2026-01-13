@@ -41,6 +41,7 @@ pub struct Cursor {
     pub tiles: EntityTiles,
     pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
+    pub rotation_offset: TileDirection,
 
     pub target_position: Option<TileIndex>,
 }
@@ -83,6 +84,14 @@ impl Cursor {
     pub fn rotate_counter_clockwise(&mut self) {
         self.tiles = self.tiles.rotate_counter_clockwise();
         self.offset = vector![-self.offset.y - TILE_SIZE_PIXELS, self.offset.x];
+        self.rotation_offset = self
+            .rotation_offset
+            .rotate_by(TileDirection::CounterClockwise);
+    }
+
+    pub fn undo_rotation_offset(&mut self) {
+        self.rotate_by(self.rotation_offset.inverse());
+        self.rotation_offset = TileDirection::Default;
     }
 }
 
@@ -115,6 +124,7 @@ impl Editor {
                 (point![0, 0], "hull"),
                 (point![0, 1], "big_fan"),
                 (point![0, 2], "small_fan"),
+                (point![0, 3], "big_hull"),
             ] {
                 root_entity
                     .inner
@@ -184,6 +194,7 @@ impl Editor {
                     tiles: cursor_tiles,
                     offset: self.origin - self.mouse_position,
                     original_position: None,
+                    rotation_offset: TileDirection::Default,
 
                     target_position: None,
                 });
@@ -203,6 +214,7 @@ impl Editor {
                     tiles: cursor_tiles,
                     offset: self.origin - self.mouse_position,
                     original_position: Some(point![0, 0]),
+                    rotation_offset: TileDirection::Default,
 
                     target_position: None,
                 });
@@ -223,14 +235,18 @@ impl Editor {
                     self.mouse_position,
                     cursor.get_potential_tile_position(self.mouse_position),
                 );
-            } else if let Some(cursor) = &self.cursor
-                && let Some(original_position) = cursor.original_position
-                && self.is_cursor_valid_with_position(&cursor, original_position)
-                && let Some(cursor) = &mut self.cursor
-            {
-                cursor.set_target_position(self.mouse_position, original_position);
-            } else {
-                self.cursor = None;
+            } else if let Some(cursor) = &mut self.cursor {
+                cursor.undo_rotation_offset();
+
+                if let Some(cursor) = &self.cursor
+                    && let Some(original_position) = cursor.original_position
+                    && self.is_cursor_valid_with_position(&cursor, original_position)
+                    && let Some(cursor) = &mut self.cursor
+                {
+                    cursor.set_target_position(self.mouse_position, original_position);
+                } else {
+                    self.cursor = None;
+                }
             }
         }
     }
