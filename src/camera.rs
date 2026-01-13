@@ -17,7 +17,7 @@ impl Default for Camera {
         Self {
             inner: Camera2D::default(),
             target: point![0.0, 0.0],
-            screen_height: 180.0,
+            screen_height: 135.0,
             render_target_size: vector![0, 0],
             blurry: false,
         }
