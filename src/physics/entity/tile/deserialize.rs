@@ -26,6 +26,8 @@ pub struct TileKindDeserialize {
     materials: Vec<TileMaterial>,
     mass: Real,
 
+    fluid_capacity: Option<u8>,
+    alternate_fluid_capacity: Option<u8>,
     #[serde(rename = "function")]
     functions: Option<Vec<TileFunctionDeserialize>>,
 
@@ -198,6 +200,10 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             materials,
             mass: deserialized.mass,
 
+            fluid_capacity: [
+                deserialized.fluid_capacity.unwrap_or_default(),
+                deserialized.alternate_fluid_capacity.unwrap_or_default(),
+            ],
             functions,
 
             shape: deserialized.shape,

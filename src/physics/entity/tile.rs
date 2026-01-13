@@ -18,7 +18,11 @@ use rapier2d_f64::{parry::utils::hashmap::HashMap, prelude::Cuboid};
 use serde::Deserialize;
 use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
-use crate::physics::{Real, TILE_SIZE_PIXELS, bounding_box::BoundingBox};
+use crate::physics::{
+    Real, TILE_SIZE_PIXELS,
+    bounding_box::BoundingBox,
+    entity::{FlowKey, Fluid},
+};
 
 #[derive(Clone, Debug)]
 pub struct TileKindSet {
@@ -68,6 +72,7 @@ pub struct TileKind {
     pub materials: TileMaterialSet<Option<u8>>,
     pub mass: Real,
 
+    pub fluid_capacity: [u8; 2],
     pub functions: Vec<TileFunctionKind>,
 
     pub shape: TileShapeKind,
@@ -196,7 +201,6 @@ impl TileKind {
                     4.0,
                     match connection {
                         TileConnection::Generic => Color::new(0.0, 1.0, 0.0, 1.0),
-                        TileConnection::AlwaysTransfersFlux => Color::new(0.5, 1.0, 0.5, 1.0),
                         TileConnection::Fluid => Color::new(0.0, 0.0, 1.0, 1.0),
                         TileConnection::AlternateFluid => Color::new(0.75, 0.75, 1.0, 1.0),
                         TileConnection::FanOutput => Color::new(1.0, 1.0, 1.0, 1.0),
@@ -211,7 +215,7 @@ impl TileKind {
 
 #[derive(Clone, Default, Debug)]
 pub struct TileConnectionSet {
-    inner: TileGrid<TileDirectionSet<Option<TileConnection>>>,
+    pub inner: TileGrid<TileDirectionSet<Option<TileConnection>>>,
 }
 
 impl TileConnectionSet {
@@ -240,7 +244,6 @@ impl TileConnectionSet {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 pub enum TileConnection {
     Generic,
-    AlwaysTransfersFlux,
     Fluid,
     AlternateFluid,
     FanOutput,
@@ -322,10 +325,19 @@ enum _EntryReference {
 #[derive(Clone, Copy, Debug)]
 pub struct EntityTileData {
     pub material: TileMaterial,
-    /// Units are degrees kelvin * 2
-    pub temperature: u8,
+    /// Units are degrees kelvin
+    pub temperature: u16,
     pub animation_state: u32,
     pub collider_start: u16,
+
+    pub fluids: [TileFluidData; 2],
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+pub struct TileFluidData {
+    pub fluid_amount: u8,
+    pub fluid_kind: Option<Fluid>,
+    pub flow: Option<FlowKey>,
 }
 
 impl EntityTileData {
@@ -335,6 +347,14 @@ impl EntityTileData {
             temperature: 0,
             animation_state: 0,
             collider_start: 0,
+
+            fluids: Default::default(),
+        }
+    }
+
+    pub fn clear_flows(&mut self) {
+        for fluid_data in &mut self.fluids {
+            fluid_data.flow = None;
         }
     }
 
@@ -406,6 +426,22 @@ pub enum TileMaterial {
     ///
     /// Steel components can also reach higher temperatures before they stop working.
     Steel,
+}
+
+impl TileMaterial {
+    pub fn transfers_flux(self) -> bool {
+        matches!(
+            self,
+            TileMaterial::Electrum | TileMaterial::ElectrumTransition,
+        )
+    }
+
+    pub fn can_be_moved(self) -> bool {
+        matches!(
+            self,
+            TileMaterial::Electrum | TileMaterial::ElectrumTransition | TileMaterial::Brass,
+        )
+    }
 }
 
 #[derive(Clone, Copy, Default, Debug)]

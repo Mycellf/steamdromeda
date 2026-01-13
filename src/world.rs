@@ -176,12 +176,12 @@ impl World {
 
     pub fn mouse_down(&mut self, input: MouseButton, position: Point2<f64>) {
         if !self.paused && macroquad::input::is_mouse_button_down(input) {
-            self.editor.mouse_down(input, position);
+            self.editor.mouse_down(&self.physics.tiles, input, position);
         }
     }
 
     pub fn mouse_up(&mut self, input: MouseButton, position: Point2<f64>) {
-        self.editor.mouse_up(input, position);
+        self.editor.mouse_up(&self.physics.tiles, input, position);
     }
 
     pub fn mouse_moved(&mut self, position: Point2<f64>, _delta: Vector2<f64>) {

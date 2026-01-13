@@ -10,6 +10,7 @@ use rapier2d_f64::prelude::{
     ColliderBuilder, ColliderHandle, MassProperties, RigidBodyBuilder, RigidBodyHandle, SharedShape,
 };
 use slotmap::new_key_type;
+use small_slot_map::{ReuseEmptySlots, SmallSlotMap, new_small_key_type};
 
 use crate::{
     UPDATES_PER_SECOND,
@@ -17,8 +18,8 @@ use crate::{
         PIXELS_PER_METER, Real, TILE_SIZE_PIXELS, TileKindSet,
         bounding_box::BoundingBox,
         entity::tile::{
-            EntityTileData, EntityTileShape, TileDirection, TileElement, TileElementKind,
-            TileFunctionKind,
+            EntityTileData, EntityTileShape, TileConnection, TileDirection, TileElement,
+            TileElementKind, TileFunctionKind,
         },
         rapier_info::RapierInfo,
     },
@@ -320,6 +321,7 @@ impl Entity {
 #[derive(Clone, Default, Debug)]
 pub struct EntityTiles {
     pub inner: MultiTileGrid<EntityTileData, EntityTileShape>,
+    pub flows: SmallSlotMap<FlowKey, Flow, ReuseEmptySlots>,
 }
 
 impl EntityTiles {
@@ -460,6 +462,44 @@ impl EntityTiles {
                     }
                 }
             }
+
+            if !debug || layer != 2 {
+                continue;
+            }
+
+            for (index, &connection) in &tile_kind.connections[*tile_direction].inner {
+                let position = tile_position
+                    + index.map(|x| x as Real * TILE_SIZE_PIXELS).coords
+                    + vector![4.0, 4.0];
+
+                for (direction, connection) in connection.into_iter() {
+                    let Some(connection) = connection else {
+                        continue;
+                    };
+
+                    let i = match connection {
+                        TileConnection::Fluid => 0,
+                        TileConnection::AlternateFluid => 1,
+                        _ => continue,
+                    };
+
+                    let Some(flow) = tile_data.fluids[i].flow else {
+                        continue;
+                    };
+
+                    let start = position + direction.offset::<Real>() * 3.0;
+                    let end = start + direction.offset::<Real>();
+
+                    macroquad::shapes::draw_line(
+                        start.x as f32,
+                        start.y as f32,
+                        end.x as f32,
+                        end.y as f32,
+                        4.0,
+                        Color::new(flow.0.get() as f32 / 5.0, 0.0, 0.0, 1.0),
+                    );
+                }
+            }
         }
     }
 
@@ -495,10 +535,132 @@ impl EntityTiles {
                 .expect("Rotated tiles shouldn't overlap");
         }
 
+        rotated.flows = self.flows.clone();
+
         rotated
+    }
+
+    pub fn update_flows(&mut self, tiles: &TileKindSet) {
+        for IndexedTileMut { tile, .. } in &mut self.inner {
+            tile.clear_flows();
+        }
+        self.flows.clear();
+
+        let mut stack = self
+            .inner
+            .iter()
+            .map(|IndexedTile { origin, .. }| (origin, None))
+            .collect::<Vec<_>>();
+
+        'outer: while let Some(&(source_index, flow)) = stack.last() {
+            let Some(IndexedTileMut {
+                tile,
+                shape,
+                origin,
+            }) = self.inner.get_tile_mut(source_index)
+            else {
+                stack.pop();
+                continue;
+            };
+
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+            if tile_kind.fluid_capacity == [0, 0] {
+                stack.pop();
+                continue;
+            }
+            let flow: Option<(FlowKey, TileDirection)> = flow;
+
+            for (i, fluid_data) in tile.fluids.iter_mut().enumerate() {
+                if tile_kind.fluid_capacity[i] == 0 {
+                    continue;
+                }
+
+                if fluid_data.flow.is_some() {
+                    continue;
+                }
+
+                let flow = if let Some((source_flow, source_direction)) = flow {
+                    if self.flows[source_flow].fluid_kind != fluid_data.fluid_kind {
+                        continue;
+                    }
+
+                    let connection_index = source_index;
+                    let connection_direction = source_direction.flip();
+
+                    let local_connection_index =
+                        connection_index - (origin.coords + shape.shape_kind.offset());
+
+                    let connection = tile_kind.connections[shape.direction].inner
+                        [local_connection_index][connection_direction];
+
+                    let j = match connection {
+                        Some(TileConnection::Fluid) => 0,
+                        Some(TileConnection::AlternateFluid) => 1,
+                        _ => {
+                            break;
+                        }
+                    };
+
+                    if i != j {
+                        continue;
+                    }
+
+                    source_flow
+                } else {
+                    self.flows.insert(Flow {
+                        fluid_kind: fluid_data.fluid_kind,
+                        fluid_amount: fluid_data.fluid_amount as u32,
+                        fluid_capacity: tile_kind.fluid_capacity[i] as u32,
+                    })
+                };
+
+                fluid_data.flow = Some(flow);
+
+                for (index, &connection) in &tile_kind.connections[shape.direction].inner {
+                    let index = index + (origin.coords + shape.shape_kind.offset());
+
+                    for (direction, connection) in connection.into_iter() {
+                        let j = match connection {
+                            Some(TileConnection::Fluid) => 0,
+                            Some(TileConnection::AlternateFluid) => 1,
+                            _ => continue,
+                        };
+
+                        if j != i {
+                            continue;
+                        }
+
+                        stack.push((index + direction.offset(), Some((flow, direction))))
+                    }
+                }
+
+                continue 'outer;
+            }
+
+            stack.pop();
+        }
     }
 }
 
 fn mul_colors(lhs: Color, rhs: Color) -> Color {
     Color::new(lhs.r * rhs.r, lhs.g * rhs.g, lhs.b * rhs.b, lhs.a * rhs.a)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fluid {
+    Steam,
+    Water,
+    Fuel,
+    Flux,
+}
+
+#[derive(Clone, Debug)]
+pub struct Flow {
+    pub fluid_kind: Option<Fluid>,
+    pub fluid_amount: u32,
+    pub fluid_capacity: u32,
+}
+
+new_small_key_type! {
+    pub struct FlowKey(u8);
 }

@@ -144,6 +144,8 @@ impl Editor {
                     )
                     .expect("tiles shouldn't overlap");
             }
+
+            root_entity.update_flows(tiles);
         }
 
         if let Some(cursor) = &self.cursor
@@ -166,6 +168,8 @@ impl Editor {
                         .insert_tile(origin + target_position.coords, tile, shape)
                         .expect("The placement area should be valid");
                 }
+
+                root_entity.update_flows(tiles);
             } else {
                 cursor
                     .offset
@@ -174,7 +178,7 @@ impl Editor {
         }
     }
 
-    pub fn mouse_down(&mut self, input: MouseButton, position: Point2<Real>) {
+    pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
         if input == MouseButton::Left && self.cursor.is_none() {
@@ -192,9 +196,11 @@ impl Editor {
                 }) = root_entity.inner.get_tile(mouse_index)
             {
                 let mut cursor_tiles = EntityTiles::default();
+                let mut tile = *tile;
+                tile.clear_flows();
                 cursor_tiles
                     .inner
-                    .insert_tile(origin, *tile, *shape)
+                    .insert_tile(origin, tile, *shape)
                     .expect("tiles should be empty");
 
                 self.cursor = Some(Cursor {
@@ -206,12 +212,13 @@ impl Editor {
                     target_position: None,
                 });
             } else if let Some(RemovedTile {
-                tile,
+                mut tile,
                 shape,
                 origin,
             }) = root_entity.inner.remove_tile(mouse_index)
             {
                 let mut cursor_tiles = EntityTiles::default();
+                tile.clear_flows();
                 cursor_tiles
                     .inner
                     .insert_tile(origin, tile, shape)
@@ -225,11 +232,13 @@ impl Editor {
 
                     target_position: None,
                 });
+
+                root_entity.update_flows(tiles);
             }
         }
     }
 
-    pub fn mouse_up(&mut self, _input: MouseButton, position: Point2<Real>) {
+    pub fn mouse_up(&mut self, _tiles: &TileKindSet, _input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
         if let Some(cursor) = &self.cursor

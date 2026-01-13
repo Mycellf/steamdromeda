@@ -15,5 +15,5 @@ size = [8, 4]
 
 [[connections]]
 tile = [0, 0]
-right = "AlwaysTransfersFlux"
-left = "AlwaysTransfersFlux"
+right = "Generic"
+left = "Generic"

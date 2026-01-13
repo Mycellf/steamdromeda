@@ -7,6 +7,8 @@ texture.origin = [72, 0]
 materials = ["Copper", "Brass", "Electrum", "Steel"]
 mass = 0.5
 
+fluid_capacity = 10
+
 [[collider]]
 min = [0, 2]
 size = [8, 4]
