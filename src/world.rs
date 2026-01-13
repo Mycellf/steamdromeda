@@ -11,7 +11,7 @@ use nalgebra::{Point2, Vector2, point, vector};
 use crate::{
     camera::Camera,
     editor::Editor,
-    physics::{Physics, Real},
+    physics::{Physics, Real, entity::Entity},
 };
 
 static TILE_ATLAS: &[u8] = include_bytes!("../resources/tile_atlas.png");
@@ -91,19 +91,17 @@ impl World {
 
         macroquad::window::clear_background(sky_color);
 
-        for layer in 0..3 {
-            for (_, entity) in &self.physics.entities {
-                entity.tiles.draw(
-                    &self.physics.tiles,
-                    &self.tile_atlas,
-                    self.debug,
-                    layer,
-                    Color::new(1.0, 1.0, 1.0, 1.0),
-                    true,
-                    entity.corrected_display_position,
-                );
-            }
-        }
+        Entity::draw_group(
+            &self.physics.tiles,
+            &self.tile_atlas,
+            Color::new(1.0, 1.0, 1.0, 1.0),
+            self.debug,
+            true,
+            self.physics
+                .entities
+                .iter()
+                .map(|(_, entity)| (entity.corrected_display_position, &entity.tiles)),
+        );
 
         self.editor
             .draw(&self.physics.tiles, &self.tile_atlas, self.debug);

@@ -52,6 +52,29 @@ pub enum EntityKind {
 }
 
 impl Entity {
+    pub fn draw_group<'a>(
+        tiles: &TileKindSet,
+        tile_atlas: &Texture2D,
+        color: Color,
+        debug: bool,
+        draw_elements: bool,
+        entities: impl Iterator<Item = (Point2<Real>, &'a EntityTiles)> + Clone,
+    ) {
+        for layer in [0, 1, 3, 2] {
+            for (position, entity) in entities.clone() {
+                entity.draw(
+                    tiles,
+                    tile_atlas,
+                    debug,
+                    layer,
+                    color,
+                    draw_elements,
+                    position,
+                );
+            }
+        }
+    }
+
     pub fn new(
         key: EntityKey,
         rapier: &mut RapierInfo,
@@ -368,7 +391,7 @@ impl EntityTiles {
                 continue;
             };
 
-            if tile_kind.layer == layer {
+            if layer == tile_kind.layer || layer == 3 {
                 tile_kind.draw(
                     tile_atlas,
                     tile_position,
@@ -376,6 +399,7 @@ impl EntityTiles {
                     *shape_data,
                     color,
                     debug,
+                    layer == 3,
                 );
             }
 

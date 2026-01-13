@@ -24,6 +24,16 @@ use crate::physics::{
     entity::{FlowKey, Fluid},
 };
 
+pub const FLOW_COLORS: [Color; 7] = [
+    Color::new(1.0, 1.0, 1.0, 1.0),
+    Color::new(1.0, 0.0, 1.0, 1.0),
+    Color::new(0.0, 0.0, 1.0, 1.0),
+    Color::new(0.0, 1.0, 1.0, 1.0),
+    Color::new(0.0, 1.0, 0.0, 1.0),
+    Color::new(1.0, 1.0, 0.0, 1.0),
+    Color::new(1.0, 0.0, 0.0, 1.0),
+];
+
 #[derive(Clone, Debug)]
 pub struct TileKindSet {
     pub kinds: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
@@ -68,6 +78,7 @@ pub struct TileKind {
 
     pub rotate_textures: bool,
     pub textures: TileDirectionSet<Option<Point2<Real>>>,
+    pub fluid_textures_start: u8,
 
     pub materials: TileMaterialSet<Option<u8>>,
     pub mass: Real,
@@ -101,7 +112,9 @@ impl TileKind {
         &self,
         tile_atlas: &Texture2D,
         position: Point2<Real>,
-        EntityTileData { material, .. }: EntityTileData,
+        EntityTileData {
+            material, fluids, ..
+        }: EntityTileData,
         EntityTileShape {
             shape_kind: shape,
             direction: tile_direction,
@@ -109,6 +122,7 @@ impl TileKind {
         }: EntityTileShape,
         color: Color,
         debug: bool,
+        draw_fluids: bool,
     ) {
         let collider = &self.colliders;
 
@@ -120,17 +134,8 @@ impl TileKind {
             size
         };
 
-        let mut texture_origin = self.textures[tile_direction]
+        let texture_origin = self.textures[tile_direction]
             .unwrap_or_else(|| self.textures[TileDirection::Default].unwrap());
-
-        texture_origin.y += texture_size.y * self.materials[material].unwrap_or_default() as Real;
-
-        let bounds = Rect {
-            x: texture_origin.x as f32,
-            y: texture_origin.y as f32,
-            w: texture_size.x as f32,
-            h: texture_size.y as f32,
-        };
 
         let corner = position
             + if self.rotate_textures {
@@ -140,22 +145,56 @@ impl TileKind {
             }
             .coords;
 
-        macroquad::texture::draw_texture_ex(
-            tile_atlas,
-            corner.x as f32,
-            corner.y as f32,
-            color,
-            DrawTextureParams {
-                source: Some(bounds),
-                rotation: self
-                    .rotate_textures
-                    .then(|| tile_direction.angle() as f32)
-                    .unwrap_or_default(),
-                pivot: Some(corner.map(|x| x as f32).into()),
-                flip_y: true,
-                ..Default::default()
-            },
-        );
+        let draw_texture = |offset: u8, texture_color: Color| {
+            let mut texture_origin = texture_origin;
+            texture_origin.y += texture_size.y * offset as Real;
+
+            let bounds = Rect {
+                x: texture_origin.x as f32,
+                y: texture_origin.y as f32,
+                w: texture_size.x as f32,
+                h: texture_size.y as f32,
+            };
+
+            macroquad::texture::draw_texture_ex(
+                tile_atlas,
+                corner.x as f32,
+                corner.y as f32,
+                super::mul_colors(color, texture_color),
+                DrawTextureParams {
+                    source: Some(bounds),
+                    rotation: self
+                        .rotate_textures
+                        .then(|| tile_direction.angle() as f32)
+                        .unwrap_or_default(),
+                    pivot: Some(corner.map(|x| x as f32).into()),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
+        };
+
+        if draw_fluids {
+            for i in 0..2 {
+                if self.fluid_capacity[i] == 0 {
+                    continue;
+                }
+
+                let Some(flow) = fluids[i].flow else { continue };
+
+                let flow_color_index = (flow.0.get() - 1) % FLOW_COLORS.len() as u8;
+
+                draw_texture(
+                    self.fluid_textures_start + i as u8,
+                    FLOW_COLORS[flow_color_index as usize],
+                );
+            }
+        } else {
+            draw_texture(
+                self.materials[material].unwrap_or_default(),
+                Color::new(1.0, 1.0, 1.0, 1.0),
+            );
+        }
 
         if !debug {
             return;

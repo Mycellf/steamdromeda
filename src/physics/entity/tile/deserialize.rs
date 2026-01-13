@@ -95,6 +95,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         );
 
         let mut materials = TileMaterialSet::<Option<u8>>::default();
+        let num_materials = deserialized.materials.len();
 
         for (i, material) in deserialized.materials.into_iter().enumerate() {
             if materials[material].is_some() {
@@ -196,6 +197,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
 
             rotate_textures: deserialized.texture.rotate,
             textures,
+            fluid_textures_start: num_materials as u8,
 
             materials,
             mass: deserialized.mass,

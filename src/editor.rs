@@ -16,7 +16,7 @@ use crate::{
     physics::{
         Real, TILE_SIZE_PIXELS,
         entity::{
-            EntityKey, EntityTiles,
+            Entity, EntityKey, EntityTiles,
             tile::{EntityTileData, EntityTileShape, TileDirection, TileKindSet, TileMaterial},
         },
     },
@@ -338,19 +338,16 @@ impl Editor {
             }
         }
 
-        for layer in 0..3 {
-            for (_, entity) in &self.entities {
-                entity.draw(
-                    tiles,
-                    tile_atlas,
-                    debug,
-                    layer,
-                    Color::new(1.0, 1.0, 1.0, 1.0),
-                    true,
-                    self.origin,
-                );
-            }
-        }
+        Entity::draw_group(
+            tiles,
+            tile_atlas,
+            Color::new(1.0, 1.0, 1.0, 1.0),
+            debug,
+            true,
+            self.entities
+                .iter()
+                .map(|(_, entity)| (self.origin, entity)),
+        );
 
         if let Some(cursor) = &self.cursor {
             let cursor_position = cursor.get_position(self.mouse_position);
@@ -359,33 +356,31 @@ impl Editor {
                 && (cursor.target_position.is_none()
                     || cursor.target_position != cursor.original_position)
             {
-                for layer in 0..3 {
-                    cursor.tiles.draw(
-                        tiles,
-                        tile_atlas,
-                        false,
-                        layer,
-                        Color::new(0.0, 0.0, 0.0, 1.0),
-                        false,
+                Entity::draw_group(
+                    tiles,
+                    tile_atlas,
+                    Color::new(0.0, 0.0, 0.0, 1.0),
+                    debug,
+                    false,
+                    [(
                         cursor
                             .get_potential_tile_position(self.mouse_position)
                             .map(|x| x as Real)
                             * TILE_SIZE_PIXELS,
-                    )
-                }
+                        &cursor.tiles,
+                    )]
+                    .into_iter(),
+                );
             }
 
-            for layer in 0..3 {
-                cursor.tiles.draw(
-                    tiles,
-                    tile_atlas,
-                    debug,
-                    layer,
-                    Color::new(1.0, 1.0, 1.0, 1.0),
-                    true,
-                    cursor_position,
-                )
-            }
+            Entity::draw_group(
+                tiles,
+                tile_atlas,
+                Color::new(1.0, 1.0, 1.0, 1.0),
+                debug,
+                true,
+                [(cursor_position, &cursor.tiles)].into_iter(),
+            );
         }
     }
 
