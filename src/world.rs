@@ -4,6 +4,8 @@ use include_dir::{Dir, include_dir};
 use macroquad::{
     color::Color,
     input::{KeyCode, MouseButton},
+    miniquad::{BlendFactor, BlendState, BlendValue, Equation},
+    prelude::{Material, MaterialParams, PipelineParams, ShaderSource},
     texture::{FilterMode, Texture2D},
 };
 use nalgebra::{Point2, Vector2, point, vector};
@@ -29,8 +31,8 @@ pub struct World {
     pub camera_input: Vector2<i8>,
 
     pub mouse_position: Point2<Real>,
-    // pub follow_target: EntityKey,
-    // pub follow: bool,
+
+    pub fluid_material: Material,
 }
 
 impl World {
@@ -70,8 +72,25 @@ impl World {
             camera_input: vector![0, 0],
 
             mouse_position: point![0.0, 0.0],
-            // follow_target,
-            // follow: true,
+
+            fluid_material: macroquad::material::load_material(
+                ShaderSource::Glsl {
+                    vertex: FLUID_VERTEX_SHADER,
+                    fragment: FLUID_FRAGMENT_SHADER,
+                },
+                MaterialParams {
+                    pipeline_params: PipelineParams {
+                        color_blend: Some(BlendState::new(
+                            Equation::Add,
+                            BlendFactor::Value(BlendValue::SourceAlpha),
+                            BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+                        )),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
         })
     }
 
@@ -97,14 +116,19 @@ impl World {
             Color::new(1.0, 1.0, 1.0, 1.0),
             self.debug,
             true,
+            Some(&self.fluid_material),
             self.physics
                 .entities
                 .iter()
                 .map(|(_, entity)| (entity.corrected_display_position, &entity.tiles)),
         );
 
-        self.editor
-            .draw(&self.physics.tiles, &self.tile_atlas, self.debug);
+        self.editor.draw(
+            &self.physics.tiles,
+            &self.tile_atlas,
+            &self.fluid_material,
+            self.debug,
+        );
 
         self.camera.finish_drawing();
     }
@@ -195,3 +219,52 @@ fn set_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
 fn reset_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
     *input = Vector2::from_fn(|i, _| if axis[i] == input[i] { 0 } else { input[i] })
 }
+
+pub const FLUID_VERTEX_SHADER: &str = r#"
+    #version 100
+    attribute vec3 position;
+    attribute vec2 texcoord;
+    attribute vec4 color0;
+    attribute vec4 normal;
+
+    varying lowp vec2 uv;
+    varying lowp vec4 color;
+
+    uniform mat4 Model;
+    uniform mat4 Projection;
+
+    void main() {
+        gl_Position = Projection * Model * vec4(position, 1);
+        color = color0 / 255.0;
+        uv = texcoord;
+    }
+"#;
+
+pub const FLUID_FRAGMENT_SHADER: &str = r#"
+    #version 100
+    varying lowp vec4 color;
+    varying lowp vec2 uv;
+
+    uniform sampler2D Texture;
+    uniform lowp vec4 _Time;
+
+    void main() {
+        if (texture2D(Texture, uv).a == 0.0) {
+            discard;
+        }
+
+        lowp float time = _Time.x;
+
+        lowp float noise1 = (sin(uv.x * 256.0 - time * 2.0) + sin(uv.y * 256.0 + uv.x * 128.0 + time)) * 0.25 + 0.5;
+        lowp float noise2 = (sin(uv.x * 256.0 + uv.y * 128.0 + time * 5.0) + sin(uv.y * 256.0 - time * 3.0)) * 0.25 + 0.5;
+        lowp float noise3 = (sin(uv.x * 512.0 + time * -7.0) + sin(uv.y * 512.0 + uv.x * 256.0 - time * 11.0)) * 0.25 + 0.5;
+
+        lowp float noise = noise1 + noise2 + noise3;
+
+        if (abs(noise) < 2.0 - color.a) {
+            discard;
+        }
+
+        gl_FragColor = vec4(color.rgb, 1.0);
+    }
+"#;

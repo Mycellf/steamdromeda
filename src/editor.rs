@@ -1,6 +1,7 @@
 use macroquad::{
     color::Color,
     input::{KeyCode, MouseButton},
+    prelude::Material,
     texture::Texture2D,
 };
 use miscellaneous_grids::{
@@ -313,7 +314,13 @@ impl Editor {
         self.mouse_position = position;
     }
 
-    pub fn draw(&self, tiles: &TileKindSet, tile_atlas: &Texture2D, debug: bool) {
+    pub fn draw(
+        &self,
+        tiles: &TileKindSet,
+        tile_atlas: &Texture2D,
+        fluid_material: &Material,
+        debug: bool,
+    ) {
         macroquad::shapes::draw_rectangle(
             self.origin.x as f32,
             self.origin.y as f32,
@@ -344,6 +351,7 @@ impl Editor {
             Color::new(1.0, 1.0, 1.0, 1.0),
             debug,
             true,
+            Some(fluid_material),
             self.entities
                 .iter()
                 .map(|(_, entity)| (self.origin, entity)),
@@ -362,6 +370,7 @@ impl Editor {
                     Color::new(0.0, 0.0, 0.0, 1.0),
                     debug,
                     false,
+                    None,
                     [(
                         cursor
                             .get_potential_tile_position(self.mouse_position)
@@ -379,6 +388,7 @@ impl Editor {
                 Color::new(1.0, 1.0, 1.0, 1.0),
                 debug,
                 true,
+                Some(fluid_material),
                 [(cursor_position, &cursor.tiles)].into_iter(),
             );
         }

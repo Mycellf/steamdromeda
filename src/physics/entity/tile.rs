@@ -183,10 +183,14 @@ impl TileKind {
                 let Some(flow) = fluids[i].flow else { continue };
 
                 let flow_color_index = (flow.0.get() - 1) % FLOW_COLORS.len() as u8;
+                let fluid_color = FLOW_COLORS[flow_color_index as usize];
 
                 draw_texture(
                     self.fluid_textures_start + i as u8,
-                    FLOW_COLORS[flow_color_index as usize],
+                    Color {
+                        a: 0.5,
+                        ..fluid_color
+                    },
                 );
             }
         } else {

@@ -1,6 +1,6 @@
 pub mod tile;
 
-use macroquad::{color::Color, input::KeyCode, texture::Texture2D};
+use macroquad::{color::Color, input::KeyCode, prelude::Material, texture::Texture2D};
 use miscellaneous_grids::{
     multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, TileShape},
     tile_rect::TileRect,
@@ -58,9 +58,18 @@ impl Entity {
         color: Color,
         debug: bool,
         draw_elements: bool,
+        fluid_shader: Option<&Material>,
         entities: impl Iterator<Item = (Point2<Real>, &'a EntityTiles)> + Clone,
     ) {
         for layer in [0, 1, 3, 2] {
+            if layer == 3 {
+                if let Some(fluid_shader) = fluid_shader {
+                    macroquad::material::gl_use_material(fluid_shader);
+                } else {
+                    continue;
+                }
+            }
+
             for (position, entity) in entities.clone() {
                 entity.draw(
                     tiles,
@@ -71,6 +80,10 @@ impl Entity {
                     draw_elements,
                     position,
                 );
+            }
+
+            if layer == 3 {
+                macroquad::material::gl_use_default_material();
             }
         }
     }
