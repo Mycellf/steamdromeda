@@ -78,10 +78,9 @@ impl World {
     pub fn update(&mut self) {
         if !self.paused {
             self.physics.step();
-
-            self.editor.step(&self.physics.tiles);
         }
 
+        self.editor.step(&self.physics.tiles);
         self.camera.target = self.editor.camera_center();
     }
 
