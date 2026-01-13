@@ -2,7 +2,11 @@ pub mod deserialize;
 
 use std::ops::{Index, IndexMut};
 
-use macroquad::color::Color;
+use macroquad::{
+    color::Color,
+    math::Rect,
+    texture::{DrawTextureParams, Texture2D},
+};
 use miscellaneous_grids::{
     TileIndexOffset,
     multi_tile_grid::TileShape,
@@ -85,6 +89,87 @@ impl TileKind {
             kind: key,
             shape: self.shape.rotate_by(direction),
             direction,
+        }
+    }
+
+    pub fn draw(
+        &self,
+        tile_atlas: &Texture2D,
+        position: Point2<Real>,
+        EntityTileData { material, .. }: EntityTileData,
+        EntityTileShape {
+            shape,
+            direction: tile_direction,
+            ..
+        }: EntityTileShape,
+        color: Color,
+        debug: bool,
+    ) {
+        let collider = &self.colliders;
+
+        let size = shape.pixel_size();
+
+        let texture_size = if self.rotate_textures {
+            tile_direction.inverse().rotate_bounds(size)
+        } else {
+            size
+        };
+
+        let mut texture_origin = self.textures[tile_direction]
+            .unwrap_or_else(|| self.textures[TileDirection::Default].unwrap());
+
+        texture_origin.y += texture_size.y * self.materials[material].unwrap_or_default() as Real;
+
+        let bounds = Rect {
+            x: texture_origin.x as f32,
+            y: texture_origin.y as f32,
+            w: texture_size.x as f32,
+            h: texture_size.y as f32,
+        };
+
+        let corner = position
+            + if self.rotate_textures {
+                tile_direction.rotate_point_into_bounds(size, point![0.0, 0.0])
+            } else {
+                point![0.0, 0.0]
+            }
+            .coords;
+
+        macroquad::texture::draw_texture_ex(
+            tile_atlas,
+            corner.x as f32,
+            corner.y as f32,
+            color,
+            DrawTextureParams {
+                source: Some(bounds),
+                rotation: self
+                    .rotate_textures
+                    .then(|| tile_direction.angle() as f32)
+                    .unwrap_or_default(),
+                pivot: Some(corner.map(|x| x as f32).into()),
+                flip_y: true,
+                ..Default::default()
+            },
+        );
+
+        if debug {
+            for (i, &(offset, cuboid)) in collider.iter().enumerate().rev() {
+                let half_extents = tile_direction.rotate_bounds(Vector2::from(cuboid.half_extents));
+
+                let min_corner = position
+                    + tile_direction.rotate_point_into_bounds(size, offset).coords
+                    - half_extents;
+                let size = half_extents * 2.0;
+                let t = (i % 4) as f32 / 4.0;
+                macroquad::shapes::draw_rectangle_lines(
+                    min_corner.x as f32,
+                    min_corner.y as f32,
+                    size.x as f32,
+                    size.y as f32,
+                    2.0,
+                    Color::new(1.0 - t, 0.0, 1.0, 1.0),
+                );
+            }
         }
     }
 }

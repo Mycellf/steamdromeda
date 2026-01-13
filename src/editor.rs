@@ -11,11 +11,14 @@ use miscellaneous_grids::{
 use nalgebra::{Point2, Vector2, point};
 use slotmap::SlotMap;
 
-use crate::physics::{
-    Real, TILE_SIZE_PIXELS,
-    entity::{
-        EntityKey, EntityTiles,
-        tile::{EntityTileData, EntityTileShape, TileDirection, TileKindSet, TileMaterial},
+use crate::{
+    UPDATE_DT,
+    physics::{
+        Real, TILE_SIZE_PIXELS,
+        entity::{
+            EntityKey, EntityTiles,
+            tile::{EntityTileData, EntityTileShape, TileDirection, TileKindSet, TileMaterial},
+        },
     },
 };
 
@@ -36,10 +39,39 @@ pub struct Editor {
 #[derive(Clone, Debug)]
 pub struct Cursor {
     pub tiles: EntityTiles,
-    pub mouse_offset: Vector2<Real>,
+    pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
 
     pub target_position: Option<TileIndex>,
+}
+
+impl Cursor {
+    pub fn set_target_position(
+        &mut self,
+        mouse_position: Point2<Real>,
+        target_position: TileIndex,
+    ) {
+        let position = self.get_position(mouse_position);
+
+        self.target_position = Some(target_position);
+        self.offset = position - target_position.map(|x| x as Real) * TILE_SIZE_PIXELS;
+    }
+
+    pub fn get_position(&self, mouse_position: Point2<Real>) -> Point2<Real> {
+        if let Some(old_target_position) = self.target_position {
+            old_target_position.map(|x| x as Real) * TILE_SIZE_PIXELS + self.offset
+        } else {
+            mouse_position + self.offset
+        }
+    }
+
+    pub fn get_potential_tile_position(&self, mouse_position: Point2<Real>) -> TileIndex {
+        if let Some(target_position) = self.target_position {
+            target_position
+        } else {
+            (self.get_position(mouse_position) / TILE_SIZE_PIXELS).map(|x| x.round() as isize)
+        }
+    }
 }
 
 impl Editor {
@@ -67,34 +99,48 @@ impl Editor {
 
             let root_entity = &mut self.entities[self.root_entity];
 
-            root_entity
-                .inner
-                .insert_tile(
-                    point![0, 0],
-                    EntityTileData::new(TileMaterial::Copper),
-                    tiles
-                        .get_tile_shape(tiles.names["hull"], TileDirection::Default)
-                        .unwrap(),
-                )
-                .expect("tiles should be empty");
+            for (position, name) in [
+                (point![0, 0], "hull"),
+                (point![0, 1], "big_fan"),
+                (point![0, 2], "small_fan"),
+            ] {
+                root_entity
+                    .inner
+                    .insert_tile(
+                        position,
+                        EntityTileData::new(TileMaterial::Copper),
+                        tiles
+                            .get_tile_shape(tiles.names[name], TileDirection::Default)
+                            .unwrap(),
+                    )
+                    .expect("tiles shouldn't overlap");
+            }
         }
 
         if let Some(cursor) = &self.cursor
             && let Some(target_position) = cursor.target_position
-            && let Some(cursor) = self.cursor.take()
+            && let Some(cursor) = &mut self.cursor
         {
-            let root_entity = &mut self.entities[self.root_entity];
+            if cursor.offset.iter().all(|x| x.abs() < 0.5) {
+                let cursor = self.cursor.take().expect("cursor should be Some");
 
-            for RemovedTile {
-                tile,
-                shape,
-                origin,
-            } in cursor.tiles.inner
-            {
-                root_entity
-                    .inner
-                    .insert_tile(origin + target_position.coords, tile, shape)
-                    .expect("The placement area should be valid");
+                let root_entity = &mut self.entities[self.root_entity];
+
+                for RemovedTile {
+                    tile,
+                    shape,
+                    origin,
+                } in cursor.tiles.inner
+                {
+                    root_entity
+                        .inner
+                        .insert_tile(origin + target_position.coords, tile, shape)
+                        .expect("The placement area should be valid");
+                }
+            } else {
+                cursor
+                    .offset
+                    .apply(|x| *x = exp_decay(*x, 0.0, 50.0, UPDATE_DT));
             }
         }
     }
@@ -124,7 +170,7 @@ impl Editor {
 
                 self.cursor = Some(Cursor {
                     tiles: cursor_tiles,
-                    mouse_offset: self.origin - self.mouse_position,
+                    offset: self.origin - self.mouse_position,
                     original_position: None,
 
                     target_position: None,
@@ -143,7 +189,7 @@ impl Editor {
 
                 self.cursor = Some(Cursor {
                     tiles: cursor_tiles,
-                    mouse_offset: self.origin - self.mouse_position,
+                    offset: self.origin - self.mouse_position,
                     original_position: Some(point![0, 0]),
 
                     target_position: None,
@@ -155,31 +201,36 @@ impl Editor {
     pub fn mouse_up(&mut self, _input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
-        if let Some(cursor_position) = self.cursor_tile_position() {
+        if let Some(cursor_position) = self.cursor_tile_position()
+            && let Some(cursor) = &self.cursor
+            && cursor.target_position.is_none()
+        {
             if self.is_cursor_valid()
                 && let Some(cursor) = &mut self.cursor
             {
-                cursor.target_position = Some(cursor_position);
+                cursor.set_target_position(self.mouse_position, cursor_position);
             } else if let Some(cursor) = &self.cursor
                 && let Some(original_position) = cursor.original_position
                 && self.is_cursor_valid_with_position(&cursor, original_position)
                 && let Some(cursor) = &mut self.cursor
             {
-                cursor.target_position = Some(original_position);
+                cursor.set_target_position(self.mouse_position, original_position);
+            } else {
+                self.cursor = None;
             }
         }
     }
 
     pub fn cursor_tile_position(&self) -> Option<TileIndex> {
         self.cursor.as_ref().map(|cursor| {
-            ((self.mouse_position + cursor.mouse_offset) / TILE_SIZE_PIXELS)
-                .map(|x| x.round() as isize)
+            ((self.mouse_position + cursor.offset) / TILE_SIZE_PIXELS).map(|x| x.round() as isize)
         })
     }
 
     pub fn is_cursor_valid(&self) -> bool {
         if let (Some(cursor), Some(cursor_position)) = (&self.cursor, self.cursor_tile_position()) {
-            self.is_cursor_valid_with_position(cursor, cursor_position)
+            cursor.target_position.is_some()
+                || self.is_cursor_valid_with_position(cursor, cursor_position)
         } else {
             false
         }
@@ -223,7 +274,7 @@ impl Editor {
                     (self.origin.y + y as Real * TILE_SIZE_PIXELS) as f32,
                     TILE_SIZE_PIXELS as f32,
                     TILE_SIZE_PIXELS as f32,
-                    Color::new(0.5, 0.5, 1.0, 0.5),
+                    Color::new(0.5, 0.5, 1.0, 0.25),
                 );
             }
         }
@@ -236,15 +287,24 @@ impl Editor {
                     false,
                     layer,
                     Color::new(1.0, 1.0, 1.0, 1.0),
+                    true,
                     self.origin,
                 );
             }
         }
 
         if let Some(cursor) = &self.cursor {
+            let cursor_position = cursor.get_position(self.mouse_position);
             let cursor_valid = self.is_cursor_valid();
 
-            if cursor_valid {
+            if cursor_valid || cursor.original_position.is_some() {
+                let potential_position =
+                    if !cursor_valid && let Some(original_position) = cursor.original_position {
+                        original_position
+                    } else {
+                        cursor.get_potential_tile_position(self.mouse_position)
+                    };
+
                 for layer in 0..3 {
                     cursor.tiles.draw(
                         tiles,
@@ -252,9 +312,8 @@ impl Editor {
                         false,
                         layer,
                         Color::new(0.0, 0.0, 0.0, 1.0),
-                        ((self.mouse_position + cursor.mouse_offset) / TILE_SIZE_PIXELS)
-                            .map(|x| x.round())
-                            * TILE_SIZE_PIXELS,
+                        !cursor_valid,
+                        potential_position.map(|x| x as Real) * TILE_SIZE_PIXELS,
                     )
                 }
             }
@@ -266,7 +325,8 @@ impl Editor {
                     false,
                     layer,
                     Color::new(1.0, 1.0, 1.0, 1.0),
-                    self.mouse_position + cursor.mouse_offset,
+                    true,
+                    cursor_position,
                 )
             }
         }
@@ -317,4 +377,10 @@ impl Editor {
     pub fn camera_center(&self) -> Point2<Real> {
         self.origin + self.size_pixels() / 2.0
     }
+}
+
+/// CREDIT: Freya Holmér: <https://www.youtube.com/watch?v=LSNQuFEDOyQ>
+#[must_use]
+pub fn exp_decay(a: Real, b: Real, decay: Real, dt: Real) -> Real {
+    b + (a - b) * (-decay * dt).exp()
 }

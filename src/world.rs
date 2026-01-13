@@ -100,6 +100,7 @@ impl World {
                     self.debug,
                     layer,
                     Color::new(1.0, 1.0, 1.0, 1.0),
+                    true,
                     entity.corrected_display_position,
                 );
             }
@@ -172,7 +173,9 @@ impl World {
     }
 
     pub fn mouse_down(&mut self, input: MouseButton, position: Point2<f64>) {
-        self.editor.mouse_down(input, position);
+        if !self.paused && macroquad::input::is_mouse_button_down(input) {
+            self.editor.mouse_down(input, position);
+        }
     }
 
     pub fn mouse_up(&mut self, input: MouseButton, position: Point2<f64>) {
@@ -191,10 +194,4 @@ fn set_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
 
 fn reset_input(input: &mut Vector2<i8>, axis: Vector2<i8>) {
     *input = Vector2::from_fn(|i, _| if axis[i] == input[i] { 0 } else { input[i] })
-}
-
-/// CREDIT: Freya Holmér: <https://www.youtube.com/watch?v=LSNQuFEDOyQ>
-#[must_use]
-pub fn exp_decay(a: Real, b: Real, decay: Real, dt: Real) -> Real {
-    b + (a - b) * (-decay * dt).exp()
 }
