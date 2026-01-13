@@ -74,7 +74,7 @@ pub struct TileKind {
     pub elements: Vec<TileElement>,
     pub colliders: Vec<(Point2<Real>, Cuboid)>,
 
-    pub connections: TileGrid<TileDirectionSet<Option<TileConnection>>>,
+    pub connections: TileDirectionSet<TileConnectionSet>,
 }
 
 new_small_key_type! {
@@ -171,6 +171,34 @@ impl TileKind {
                 );
             }
         }
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct TileConnectionSet {
+    inner: TileGrid<TileDirectionSet<Option<TileConnection>>>,
+}
+
+impl TileConnectionSet {
+    pub fn rotate_counter_clockwise(&self) -> Self {
+        let mut rotated = TileConnectionSet::default();
+
+        let bounds = self.inner.bounds();
+        let rotated_bounds = TileRect {
+            origin: point![-bounds.max_y(), bounds.min_x()],
+            size: vector![bounds.size.y, bounds.size.x],
+        };
+
+        rotated.inner.expand_to_fit_bounds(rotated_bounds);
+
+        for (index, connections) in &self.inner {
+            let rotated_connections = connections.rotate_by(TileDirection::CounterClockwise);
+            let rotated_index = point![-index.y, index.x];
+
+            rotated.inner[rotated_index] = rotated_connections;
+        }
+
+        rotated
     }
 }
 
@@ -355,6 +383,14 @@ impl<T: 'static> Empty for TileDirectionSet<Option<T>> {
 
     fn is_empty(&self) -> bool {
         self.0.iter().all(Option::is_none)
+    }
+}
+
+impl<T: Clone> TileDirectionSet<T> {
+    pub fn rotate_by(&self, direction: TileDirection) -> Self {
+        let mut rotated = self.clone();
+        rotated.0.rotate_left(direction as usize);
+        rotated
     }
 }
 

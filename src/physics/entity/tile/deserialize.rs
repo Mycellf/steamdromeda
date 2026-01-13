@@ -1,18 +1,15 @@
 use std::fmt::Display;
 
-use miscellaneous_grids::{
-    TileIndex,
-    tile_grid::{Empty, TileGrid},
-};
-use nalgebra::{Point2, Vector2};
+use miscellaneous_grids::{TileIndex, tile_grid::Empty};
+use nalgebra::{Point2, Vector2, vector};
 use rapier2d_f64::prelude::Cuboid;
 use serde::Deserialize;
 
 use crate::physics::{
     Real,
     entity::tile::{
-        TileConnection, TileDirectionSet, TileElement, TileElementKind, TileFunctionKind, TileKind,
-        TileMaterial, TileMaterialSet, TileShapeKind,
+        TileConnection, TileConnectionSet, TileDirectionSet, TileElement, TileElementKind,
+        TileFunctionKind, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
     },
 };
 
@@ -145,17 +142,17 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             colliders.push(entry);
         }
 
-        let mut connections = TileGrid::<TileDirectionSet<Option<TileConnection>>>::default();
+        let mut default_connections = TileConnectionSet::default();
 
         for connection in deserialized.connections {
             let index = TileIndex::from(connection.tile);
-            if !connections[index].is_empty() {
+            if !default_connections.inner[index].is_empty() {
                 return Err(TileKindDeserializeError::OverlappingConnectionsDefinition(
                     connection.tile,
                 ));
             }
 
-            connections[index] = TileDirectionSet([
+            default_connections.inner[index] = TileDirectionSet([
                 connection.right,
                 connection.up,
                 connection.left,
@@ -163,7 +160,31 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             ]);
         }
 
-        connections.shrink_to_fit();
+        default_connections.inner.shrink_to_fit();
+
+        let bounds = deserialized.shape.bounds();
+
+        let mut counter_clockwise_connections = default_connections.rotate_counter_clockwise();
+        counter_clockwise_connections
+            .inner
+            .shift(vector![bounds.size.y as isize, 0]);
+
+        let mut flipped_connections = counter_clockwise_connections.rotate_counter_clockwise();
+        flipped_connections
+            .inner
+            .shift(vector![bounds.size.x as isize, 0]);
+
+        let mut clockwise_connections = flipped_connections.rotate_counter_clockwise();
+        clockwise_connections
+            .inner
+            .shift(vector![bounds.size.y as isize, 0]);
+
+        let connections = TileDirectionSet([
+            default_connections,
+            counter_clockwise_connections,
+            flipped_connections,
+            clockwise_connections,
+        ]);
 
         Ok(TileKind {
             name: deserialized.name,
