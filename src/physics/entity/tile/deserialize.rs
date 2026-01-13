@@ -145,7 +145,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             colliders.push(entry);
         }
 
-        let mut connections = TileGrid::<TileDirectionSet<TileConnection>>::default();
+        let mut connections = TileGrid::<TileDirectionSet<Option<TileConnection>>>::default();
 
         for connection in deserialized.connections {
             let index = TileIndex::from(connection.tile);

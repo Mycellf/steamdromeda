@@ -2,7 +2,7 @@ pub mod tile;
 
 use macroquad::{color::Color, input::KeyCode, texture::Texture2D};
 use miscellaneous_grids::{
-    multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, RemovedTile, TileShape},
+    multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, TileShape},
     tile_rect::TileRect,
 };
 use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};

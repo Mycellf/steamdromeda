@@ -63,7 +63,7 @@ pub struct TileKind {
     pub layer: u8,
 
     pub rotate_textures: bool,
-    pub textures: TileDirectionSet<Point2<Real>>,
+    pub textures: TileDirectionSet<Option<Point2<Real>>>,
 
     pub materials: TileMaterialSet<Option<u8>>,
     pub mass: Real,
@@ -74,7 +74,7 @@ pub struct TileKind {
     pub elements: Vec<TileElement>,
     pub colliders: Vec<(Point2<Real>, Cuboid)>,
 
-    pub connections: TileGrid<TileDirectionSet<TileConnection>>,
+    pub connections: TileGrid<TileDirectionSet<Option<TileConnection>>>,
 }
 
 new_small_key_type! {
@@ -345,16 +345,10 @@ pub enum TileMaterial {
     Steel,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct TileDirectionSet<T>(pub [Option<T>; 4]);
+#[derive(Clone, Copy, Default, Debug)]
+pub struct TileDirectionSet<T>(pub [T; 4]);
 
-impl<T> Default for TileDirectionSet<T> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<T: 'static> Empty for TileDirectionSet<T> {
+impl<T: 'static> Empty for TileDirectionSet<Option<T>> {
     fn empty() -> &'static Self {
         &Self([None, None, None, None])
     }
@@ -364,14 +358,8 @@ impl<T: 'static> Empty for TileDirectionSet<T> {
     }
 }
 
-impl<T> TileDirectionSet<T> {
-    pub const fn new() -> Self {
-        Self([None, None, None, None])
-    }
-}
-
 impl<T> Index<TileDirection> for TileDirectionSet<T> {
-    type Output = Option<T>;
+    type Output = T;
 
     fn index(&self, index: TileDirection) -> &Self::Output {
         &self.0[index as usize]
