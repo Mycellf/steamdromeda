@@ -125,6 +125,12 @@ impl Editor {
                 (point![0, 1], "big_fan"),
                 (point![0, 2], "small_fan"),
                 (point![0, 3], "big_hull"),
+                (point![0, 4], "tank"),
+                (point![0, 6], "cross_pipe"),
+                (point![0, 7], "passover_pipe"),
+                (point![0, 8], "tee_pipe"),
+                (point![1, 6], "straight_pipe"),
+                (point![1, 7], "corner_pipe"),
             ] {
                 root_entity
                     .inner
