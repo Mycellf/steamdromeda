@@ -167,17 +167,17 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         let mut counter_clockwise_connections = default_connections.rotate_counter_clockwise();
         counter_clockwise_connections
             .inner
-            .shift(vector![bounds.size.y as isize, 0]);
+            .shift(vector![bounds.size.y as isize - 1, 0]);
 
         let mut flipped_connections = counter_clockwise_connections.rotate_counter_clockwise();
         flipped_connections
             .inner
-            .shift(vector![bounds.size.x as isize, 0]);
+            .shift(vector![bounds.size.x as isize - 1, 0]);
 
         let mut clockwise_connections = flipped_connections.rotate_counter_clockwise();
         clockwise_connections
             .inner
-            .shift(vector![bounds.size.y as isize, 0]);
+            .shift(vector![bounds.size.y as isize - 1, 0]);
 
         let connections = TileDirectionSet([
             default_connections,

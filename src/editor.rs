@@ -304,7 +304,7 @@ impl Editor {
         self.mouse_position = position;
     }
 
-    pub fn draw(&self, tiles: &TileKindSet, tile_atlas: &Texture2D) {
+    pub fn draw(&self, tiles: &TileKindSet, tile_atlas: &Texture2D, debug: bool) {
         macroquad::shapes::draw_rectangle(
             self.origin.x as f32,
             self.origin.y as f32,
@@ -334,7 +334,7 @@ impl Editor {
                 entity.draw(
                     tiles,
                     tile_atlas,
-                    false,
+                    debug,
                     layer,
                     Color::new(1.0, 1.0, 1.0, 1.0),
                     true,
@@ -370,7 +370,7 @@ impl Editor {
                 cursor.tiles.draw(
                     tiles,
                     tile_atlas,
-                    false,
+                    debug,
                     layer,
                     Color::new(1.0, 1.0, 1.0, 1.0),
                     true,

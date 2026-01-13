@@ -152,22 +152,57 @@ impl TileKind {
             },
         );
 
-        if debug {
-            for (i, &(offset, cuboid)) in collider.iter().enumerate().rev() {
-                let half_extents = tile_direction.rotate_bounds(Vector2::from(cuboid.half_extents));
+        if !debug {
+            return;
+        }
 
-                let min_corner = position
-                    + tile_direction.rotate_point_into_bounds(size, offset).coords
-                    - half_extents;
-                let size = half_extents * 2.0;
-                let t = (i % 4) as f32 / 4.0;
-                macroquad::shapes::draw_rectangle_lines(
-                    min_corner.x as f32,
-                    min_corner.y as f32,
-                    size.x as f32,
-                    size.y as f32,
-                    2.0,
-                    Color::new(1.0 - t, 0.0, 1.0, 1.0),
+        for (i, &(offset, cuboid)) in collider.iter().enumerate().rev() {
+            let half_extents = tile_direction.rotate_bounds(Vector2::from(cuboid.half_extents));
+
+            let min_corner = position
+                + tile_direction.rotate_point_into_bounds(size, offset).coords
+                - half_extents;
+            let size = half_extents * 2.0;
+            let t = (i % 4) as f32 / 4.0;
+            macroquad::shapes::draw_rectangle_lines(
+                min_corner.x as f32,
+                min_corner.y as f32,
+                size.x as f32,
+                size.y as f32,
+                2.0,
+                Color::new(1.0 - t, 0.0, 1.0, 1.0),
+            );
+        }
+
+        let connections = &self.connections[tile_direction];
+
+        for (index, &connection) in &connections.inner {
+            let position =
+                position + index.map(|x| x as Real * TILE_SIZE_PIXELS).coords + vector![4.0, 4.0];
+
+            for (direction, connection) in connection.into_iter() {
+                let Some(connection) = connection else {
+                    continue;
+                };
+
+                let start = position + direction.offset::<Real>() * 4.0;
+                let end = start + direction.offset::<Real>();
+
+                macroquad::shapes::draw_line(
+                    start.x as f32,
+                    start.y as f32,
+                    end.x as f32,
+                    end.y as f32,
+                    4.0,
+                    match connection {
+                        TileConnection::Generic => Color::new(0.0, 1.0, 0.0, 1.0),
+                        TileConnection::AlwaysTransfersFlux => Color::new(0.5, 1.0, 0.5, 1.0),
+                        TileConnection::Fluid => Color::new(0.0, 0.0, 1.0, 1.0),
+                        TileConnection::AlternateFluid => Color::new(0.75, 0.75, 1.0, 1.0),
+                        TileConnection::FanOutput => Color::new(1.0, 1.0, 1.0, 1.0),
+                        TileConnection::JetOutput => Color::new(1.0, 0.75, 0.75, 1.0),
+                        TileConnection::RocketOutput => Color::new(1.0, 0.0, 0.0, 1.0),
+                    },
                 );
             }
         }
@@ -389,8 +424,34 @@ impl<T: 'static> Empty for TileDirectionSet<Option<T>> {
 impl<T: Clone> TileDirectionSet<T> {
     pub fn rotate_by(&self, direction: TileDirection) -> Self {
         let mut rotated = self.clone();
-        rotated.0.rotate_left(direction as usize);
+        rotated.0.rotate_right(direction as usize);
         rotated
+    }
+}
+
+impl<T> TileDirectionSet<T> {
+    /// TODO: Make a propper iterator implementation
+    pub fn into_iter(self) -> impl Iterator<Item = (TileDirection, T)> {
+        self.0
+            .into_iter()
+            .enumerate()
+            .map(|(i, value)| (TileDirection::from_usize(i), value))
+    }
+
+    /// TODO: Make a propper iterator implementation
+    pub fn iter(&self) -> impl Iterator<Item = (TileDirection, &T)> {
+        self.0
+            .iter()
+            .enumerate()
+            .map(|(i, value)| (TileDirection::from_usize(i), value))
+    }
+
+    /// TODO: Make a propper iterator implementation
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (TileDirection, &mut T)> {
+        self.0
+            .iter_mut()
+            .enumerate()
+            .map(|(i, value)| (TileDirection::from_usize(i), value))
     }
 }
 
@@ -490,6 +551,10 @@ impl TileDirection {
             TileDirection::Flipped => PI,
             TileDirection::Clockwise => 1.5 * PI,
         }
+    }
+
+    pub fn from_usize(value: usize) -> Self {
+        unsafe { std::mem::transmute::<u8, TileDirection>(value as u8 % 4) }
     }
 
     /// Rotates a point within a rectangle with origin at 0, 0 extending in the positive

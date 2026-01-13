@@ -105,7 +105,8 @@ impl World {
             }
         }
 
-        self.editor.draw(&self.physics.tiles, &self.tile_atlas);
+        self.editor
+            .draw(&self.physics.tiles, &self.tile_atlas, self.debug);
 
         self.camera.finish_drawing();
     }
