@@ -8,7 +8,7 @@ use miscellaneous_grids::{
     multi_tile_grid::{IndexedTile, RemovedTile, TileShape},
     tile_rect::TileRect,
 };
-use nalgebra::{Point2, Vector2, point, vector};
+use nalgebra::{Point2, Vector2, point};
 use slotmap::SlotMap;
 
 use crate::physics::{
@@ -38,6 +38,8 @@ pub struct Cursor {
     pub tiles: EntityTiles,
     pub mouse_offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
+
+    pub target_position: Option<TileIndex>,
 }
 
 impl Editor {
@@ -76,12 +78,31 @@ impl Editor {
                 )
                 .expect("tiles should be empty");
         }
+
+        if let Some(cursor) = &self.cursor
+            && let Some(target_position) = cursor.target_position
+            && let Some(cursor) = self.cursor.take()
+        {
+            let root_entity = &mut self.entities[self.root_entity];
+
+            for RemovedTile {
+                tile,
+                shape,
+                origin,
+            } in cursor.tiles.inner
+            {
+                root_entity
+                    .inner
+                    .insert_tile(origin + target_position.coords, tile, shape)
+                    .expect("The placement area should be valid");
+            }
+        }
     }
 
     pub fn mouse_down(&mut self, input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
-        if input == MouseButton::Left {
+        if input == MouseButton::Left && self.cursor.is_none() {
             let mouse_index =
                 ((position - self.origin.coords) / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
 
@@ -105,6 +126,8 @@ impl Editor {
                     tiles: cursor_tiles,
                     mouse_offset: self.origin - self.mouse_position,
                     original_position: None,
+
+                    target_position: None,
                 });
             } else if let Some(RemovedTile {
                 tile,
@@ -122,6 +145,8 @@ impl Editor {
                     tiles: cursor_tiles,
                     mouse_offset: self.origin - self.mouse_position,
                     original_position: Some(point![0, 0]),
+
+                    target_position: None,
                 });
             }
         }
@@ -131,37 +156,16 @@ impl Editor {
         self.mouse_position = position;
 
         if let Some(cursor_position) = self.cursor_tile_position() {
-            if let Some(cursor) = self.take_cursor_if_valid() {
-                let root_entity = &mut self.entities[self.root_entity];
-
-                for RemovedTile {
-                    tile,
-                    shape,
-                    origin,
-                } in cursor.tiles.inner
-                {
-                    root_entity
-                        .inner
-                        .insert_tile(origin + cursor_position.coords, tile, shape)
-                        .expect("The placement area should be valid");
-                }
-            } else if let Some(cursor) = self.cursor.take()
+            if self.is_cursor_valid()
+                && let Some(cursor) = &mut self.cursor
+            {
+                cursor.target_position = Some(cursor_position);
+            } else if let Some(cursor) = &self.cursor
                 && let Some(original_position) = cursor.original_position
                 && self.is_cursor_valid_with_position(&cursor, original_position)
+                && let Some(cursor) = &mut self.cursor
             {
-                let root_entity = &mut self.entities[self.root_entity];
-
-                for RemovedTile {
-                    tile,
-                    shape,
-                    origin,
-                } in cursor.tiles.inner
-                {
-                    root_entity
-                        .inner
-                        .insert_tile(origin + original_position.coords, tile, shape)
-                        .expect("The placement area should be valid");
-                }
+                cursor.target_position = Some(original_position);
             }
         }
     }
@@ -171,14 +175,6 @@ impl Editor {
             ((self.mouse_position + cursor.mouse_offset) / TILE_SIZE_PIXELS)
                 .map(|x| x.round() as isize)
         })
-    }
-
-    pub fn take_cursor_if_valid(&mut self) -> Option<Cursor> {
-        if self.is_cursor_valid() {
-            self.cursor.take()
-        } else {
-            None
-        }
     }
 
     pub fn is_cursor_valid(&self) -> bool {
@@ -208,6 +204,14 @@ impl Editor {
     }
 
     pub fn draw(&self, tiles: &TileKindSet, tile_atlas: &Texture2D) {
+        macroquad::shapes::draw_rectangle(
+            self.origin.x as f32,
+            self.origin.y as f32,
+            (self.size.x as Real * TILE_SIZE_PIXELS) as f32,
+            (self.size.y as Real * TILE_SIZE_PIXELS) as f32,
+            Color::new(0.5, 0.5, 1.0, 0.5),
+        );
+
         for x in 0..self.size.x {
             for y in 0..self.size.y {
                 if (x + y) % 2 != 0 {
