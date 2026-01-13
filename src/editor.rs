@@ -1,13 +1,21 @@
-use macroquad::{color::Color, texture::Texture2D};
-use miscellaneous_grids::TileIndex;
-use nalgebra::{Point2, Vector2, point};
+use macroquad::{
+    color::Color,
+    input::{KeyCode, MouseButton},
+    texture::Texture2D,
+};
+use miscellaneous_grids::{
+    TileIndex,
+    multi_tile_grid::{IndexedTile, RemovedTile, TileShape},
+    tile_rect::TileRect,
+};
+use nalgebra::{Point2, Vector2, point, vector};
 use slotmap::SlotMap;
 
 use crate::physics::{
     Real, TILE_SIZE_PIXELS,
     entity::{
         EntityKey, EntityTiles,
-        tile::{EntityTileShape, TileKindSet},
+        tile::{EntityTileData, EntityTileShape, TileDirection, TileKindSet, TileMaterial},
     },
 };
 
@@ -17,12 +25,19 @@ pub struct Editor {
     pub size: Vector2<usize>,
 
     pub mouse_position: Point2<Real>,
-    pub cursor: EntityTiles,
-    pub cursor_offset: Option<Vector2<Real>>,
+    pub cursor: Option<Cursor>,
+
+    pub add_tile: bool,
 
     pub root_entity: EntityKey,
     pub entities: SlotMap<EntityKey, EntityTiles>,
-    pub disconnected: EntityTiles,
+}
+
+#[derive(Clone, Debug)]
+pub struct Cursor {
+    pub tiles: EntityTiles,
+    pub mouse_offset: Vector2<Real>,
+    pub original_position: Option<TileIndex>,
 }
 
 impl Editor {
@@ -35,16 +50,180 @@ impl Editor {
             size,
 
             mouse_position: point![0.0, 0.0],
-            cursor: EntityTiles::default(),
-            cursor_offset: None,
+            cursor: None,
+
+            add_tile: true,
 
             root_entity,
             entities,
-            disconnected: EntityTiles::default(),
         }
     }
 
+    pub fn step(&mut self, tiles: &TileKindSet) {
+        if self.add_tile {
+            self.add_tile = false;
+
+            let root_entity = &mut self.entities[self.root_entity];
+
+            root_entity
+                .inner
+                .insert_tile(
+                    point![0, 0],
+                    EntityTileData::new(TileMaterial::Copper),
+                    tiles
+                        .get_tile_shape(tiles.names["hull"], TileDirection::Default)
+                        .unwrap(),
+                )
+                .expect("tiles should be empty");
+        }
+    }
+
+    pub fn mouse_down(&mut self, input: MouseButton, position: Point2<Real>) {
+        self.mouse_position = position;
+
+        if input == MouseButton::Left {
+            let mouse_index =
+                ((position - self.origin.coords) / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
+
+            let root_entity = &mut self.entities[self.root_entity];
+
+            if (macroquad::input::is_key_down(KeyCode::LeftAlt)
+                || macroquad::input::is_key_down(KeyCode::RightAlt))
+                && let Some(IndexedTile {
+                    tile,
+                    shape,
+                    origin,
+                }) = root_entity.inner.get_tile(mouse_index)
+            {
+                let mut cursor_tiles = EntityTiles::default();
+                cursor_tiles
+                    .inner
+                    .insert_tile(origin, *tile, *shape)
+                    .expect("tiles should be empty");
+
+                self.cursor = Some(Cursor {
+                    tiles: cursor_tiles,
+                    mouse_offset: self.origin - self.mouse_position,
+                    original_position: None,
+                });
+            } else if let Some(RemovedTile {
+                tile,
+                shape,
+                origin,
+            }) = root_entity.inner.remove_tile(mouse_index)
+            {
+                let mut cursor_tiles = EntityTiles::default();
+                cursor_tiles
+                    .inner
+                    .insert_tile(origin, tile, shape)
+                    .expect("tiles should be empty");
+
+                self.cursor = Some(Cursor {
+                    tiles: cursor_tiles,
+                    mouse_offset: self.origin - self.mouse_position,
+                    original_position: Some(point![0, 0]),
+                });
+            }
+        }
+    }
+
+    pub fn mouse_up(&mut self, _input: MouseButton, position: Point2<Real>) {
+        self.mouse_position = position;
+
+        if let Some(cursor_position) = self.cursor_tile_position() {
+            if let Some(cursor) = self.take_cursor_if_valid() {
+                let root_entity = &mut self.entities[self.root_entity];
+
+                for RemovedTile {
+                    tile,
+                    shape,
+                    origin,
+                } in cursor.tiles.inner
+                {
+                    root_entity
+                        .inner
+                        .insert_tile(origin + cursor_position.coords, tile, shape)
+                        .expect("The placement area should be valid");
+                }
+            } else if let Some(cursor) = self.cursor.take()
+                && let Some(original_position) = cursor.original_position
+                && self.is_cursor_valid_with_position(&cursor, original_position)
+            {
+                let root_entity = &mut self.entities[self.root_entity];
+
+                for RemovedTile {
+                    tile,
+                    shape,
+                    origin,
+                } in cursor.tiles.inner
+                {
+                    root_entity
+                        .inner
+                        .insert_tile(origin + original_position.coords, tile, shape)
+                        .expect("The placement area should be valid");
+                }
+            }
+        }
+    }
+
+    pub fn cursor_tile_position(&self) -> Option<TileIndex> {
+        self.cursor.as_ref().map(|cursor| {
+            ((self.mouse_position + cursor.mouse_offset) / TILE_SIZE_PIXELS)
+                .map(|x| x.round() as isize)
+        })
+    }
+
+    pub fn take_cursor_if_valid(&mut self) -> Option<Cursor> {
+        if self.is_cursor_valid() {
+            self.cursor.take()
+        } else {
+            None
+        }
+    }
+
+    pub fn is_cursor_valid(&self) -> bool {
+        if let (Some(cursor), Some(cursor_position)) = (&self.cursor, self.cursor_tile_position()) {
+            self.is_cursor_valid_with_position(cursor, cursor_position)
+        } else {
+            false
+        }
+    }
+
+    pub fn is_cursor_valid_with_position(
+        &self,
+        cursor: &Cursor,
+        cursor_position: TileIndex,
+    ) -> bool {
+        cursor.tiles.inner.iter().all(
+            |IndexedTile {
+                 tile: _,
+                 shape,
+                 origin,
+             }| self.can_insert_tile(origin + cursor_position.coords, *shape),
+        )
+    }
+
+    pub fn mouse_moved(&mut self, position: Point2<Real>) {
+        self.mouse_position = position;
+    }
+
     pub fn draw(&self, tiles: &TileKindSet, tile_atlas: &Texture2D) {
+        for x in 0..self.size.x {
+            for y in 0..self.size.y {
+                if (x + y) % 2 != 0 {
+                    continue;
+                }
+
+                macroquad::shapes::draw_rectangle(
+                    (self.origin.x + x as Real * TILE_SIZE_PIXELS) as f32,
+                    (self.origin.y + y as Real * TILE_SIZE_PIXELS) as f32,
+                    TILE_SIZE_PIXELS as f32,
+                    TILE_SIZE_PIXELS as f32,
+                    Color::new(0.5, 0.5, 1.0, 0.5),
+                );
+            }
+        }
+
         for layer in 0..3 {
             for (_, entity) in &self.entities {
                 entity.draw(
@@ -58,23 +237,50 @@ impl Editor {
             }
         }
 
-        if let Some(offset) = self.cursor_offset {
+        if let Some(cursor) = &self.cursor {
+            let cursor_valid = self.is_cursor_valid();
+
+            if cursor_valid {
+                for layer in 0..3 {
+                    cursor.tiles.draw(
+                        tiles,
+                        tile_atlas,
+                        false,
+                        layer,
+                        Color::new(0.0, 0.0, 0.0, 1.0),
+                        ((self.mouse_position + cursor.mouse_offset) / TILE_SIZE_PIXELS)
+                            .map(|x| x.round())
+                            * TILE_SIZE_PIXELS,
+                    )
+                }
+            }
+
             for layer in 0..3 {
-                self.cursor.draw(
+                cursor.tiles.draw(
                     tiles,
                     tile_atlas,
                     false,
                     layer,
                     Color::new(1.0, 1.0, 1.0, 1.0),
-                    self.mouse_position + offset,
+                    self.mouse_position + cursor.mouse_offset,
                 )
             }
         }
     }
 
     pub fn can_insert_tile(&self, origin: TileIndex, shape: EntityTileShape) -> bool {
-        if !self.disconnected.inner.can_insert_tile(origin, shape) {
-            return false;
+        if let Some(bounds) = shape.bounds_hint() {
+            if !self.grid_contains_bounds(bounds.translate(origin.coords)) {
+                return false;
+            }
+        } else {
+            for offset in shape.offsets() {
+                let index = origin + offset;
+
+                if !self.grid_contains_index(index) {
+                    return false;
+                }
+            }
         }
 
         for (_, entity) in &self.entities {
@@ -86,11 +292,25 @@ impl Editor {
         true
     }
 
-    pub fn pixel_size(&self) -> Vector2<Real> {
+    pub fn grid_contains_bounds(&self, bounds: TileRect) -> bool {
+        bounds.origin.x >= 0
+            && bounds.origin.y >= 0
+            && bounds.origin.x <= (self.size.x - bounds.size.x) as isize
+            && bounds.origin.y <= (self.size.y - bounds.size.y) as isize
+    }
+
+    pub fn grid_contains_index(&self, index: TileIndex) -> bool {
+        index.x >= 0
+            && index.y >= 0
+            && index.x < self.size.x as isize
+            && index.y < self.size.y as isize
+    }
+
+    pub fn size_pixels(&self) -> Vector2<Real> {
         self.size.map(|x| x as Real) * TILE_SIZE_PIXELS
     }
 
-    pub fn mouse_moved(&mut self, position: Point2<Real>) {
-        self.mouse_position = position;
+    pub fn camera_center(&self) -> Point2<Real> {
+        self.origin + self.size_pixels() / 2.0
     }
 }

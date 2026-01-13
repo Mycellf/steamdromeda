@@ -169,7 +169,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             name: deserialized.name,
             display: deserialized.display,
 
-            layer: deserialized.layer.unwrap_or(1),
+            layer: deserialized.layer.unwrap_or(TileKind::DEFAULT_LAYER),
 
             rotate_textures: deserialized.texture.rotate,
             textures,

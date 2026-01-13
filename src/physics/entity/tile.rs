@@ -10,7 +10,7 @@ use miscellaneous_grids::{
     tile_rect::TileRect,
 };
 use nalgebra::{Isometry2, Point2, Scalar, UnitComplex, Vector2, point, vector};
-use rapier2d_f64::prelude::Cuboid;
+use rapier2d_f64::{parry::utils::hashmap::HashMap, prelude::Cuboid};
 use serde::Deserialize;
 use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 
@@ -18,24 +18,33 @@ use crate::physics::{Real, TILE_SIZE_PIXELS, bounding_box::BoundingBox};
 
 #[derive(Clone, Debug)]
 pub struct TileKindSet {
-    pub inner: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
+    pub kinds: SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
+    pub names: HashMap<String, TileKindKey>,
 }
 
 impl Default for TileKindSet {
     fn default() -> Self {
         Self {
-            inner: SmallSlotMap::default(),
+            kinds: SmallSlotMap::default(),
+            names: HashMap::default(),
         }
     }
 }
 
 impl TileKindSet {
+    pub fn insert(&mut self, tile_kind: TileKind) -> TileKindKey {
+        let name = tile_kind.name.clone();
+        let key = self.kinds.insert(tile_kind);
+        self.names.insert(name, key);
+        key
+    }
+
     pub fn get_tile_shape(
         &self,
         key: TileKindKey,
         direction: TileDirection,
     ) -> Option<EntityTileShape> {
-        let kind = self.inner.get(key)?;
+        let kind = self.kinds.get(key)?;
 
         Some(kind.tile_shape(key, direction))
     }
@@ -69,6 +78,8 @@ new_small_key_type! {
 }
 
 impl TileKind {
+    pub const DEFAULT_LAYER: u8 = 1;
+
     pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
         EntityTileShape {
             kind: key,
@@ -163,6 +174,15 @@ pub struct EntityTileData {
 }
 
 impl EntityTileData {
+    pub fn new(material: TileMaterial) -> Self {
+        EntityTileData {
+            material,
+            temperature: 0,
+            animation_state: 0,
+            collider_start: 0,
+        }
+    }
+
     pub fn get_animation_state(&self, start: u8, bits: u8) -> u32 {
         let mask = u32::MAX >> (u32::BITS as u8 - bits);
         (self.animation_state >> start) & mask

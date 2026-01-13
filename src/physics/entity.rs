@@ -106,7 +106,7 @@ impl Entity {
             origin: _,
         } in &mut self.tiles.inner
         {
-            let Some(tile_kind) = tiles.inner.get(*kind) else {
+            let Some(tile_kind) = tiles.kinds.get(*kind) else {
                 continue;
             };
 
@@ -211,7 +211,7 @@ impl Entity {
             origin,
         } in &mut self.tiles.inner
         {
-            let Some(tile_kind) = tiles.inner.get(shape.kind) else {
+            let Some(tile_kind) = tiles.kinds.get(shape.kind) else {
                 continue;
             };
 
@@ -349,7 +349,7 @@ impl EntityTiles {
         {
             let world_origin = position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
 
-            let Some(tile_kind) = tiles.inner.get(*kind) else {
+            let Some(tile_kind) = tiles.kinds.get(*kind) else {
                 // This tile's kind is invalid, so just draw a rectangle over each of its tiles
                 for offset in shape.offsets() {
                     let corner = world_origin + offset.map(|x| x as Real);

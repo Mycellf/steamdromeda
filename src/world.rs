@@ -45,7 +45,7 @@ impl World {
                         .expect("Contents of toml files should be valid utf8"),
                 ) {
                     Ok(tile) => {
-                        physics.tiles.inner.insert(tile);
+                        physics.tiles.insert(tile);
                     }
                     Err(error) => {
                         println!("{error}");
@@ -78,7 +78,11 @@ impl World {
     pub fn update(&mut self) {
         if !self.paused {
             self.physics.step();
+
+            self.editor.step(&self.physics.tiles);
         }
+
+        self.camera.target = self.editor.camera_center();
     }
 
     pub fn draw(&mut self) {
@@ -100,6 +104,8 @@ impl World {
                 );
             }
         }
+
+        self.editor.draw(&self.physics.tiles, &self.tile_atlas);
 
         self.camera.finish_drawing();
     }
@@ -165,11 +171,16 @@ impl World {
         }
     }
 
-    pub fn mouse_down(&mut self, _input: MouseButton, _position: Point2<f64>) {}
+    pub fn mouse_down(&mut self, input: MouseButton, position: Point2<f64>) {
+        self.editor.mouse_down(input, position);
+    }
 
-    pub fn mouse_up(&mut self, _input: MouseButton, _position: Point2<f64>) {}
+    pub fn mouse_up(&mut self, input: MouseButton, position: Point2<f64>) {
+        self.editor.mouse_up(input, position);
+    }
 
     pub fn mouse_moved(&mut self, position: Point2<f64>, _delta: Vector2<f64>) {
+        self.editor.mouse_moved(position);
         self.mouse_position = position;
     }
 }
