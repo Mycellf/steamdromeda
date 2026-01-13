@@ -69,7 +69,8 @@ impl Cursor {
         if let Some(target_position) = self.target_position {
             target_position
         } else {
-            (self.get_position(mouse_position) / TILE_SIZE_PIXELS).map(|x| x.round() as isize)
+            (self.get_position(mouse_position).map(|x| x.round()) / TILE_SIZE_PIXELS)
+                .map(|x| x.round() as isize)
         }
     }
 }
@@ -201,14 +202,16 @@ impl Editor {
     pub fn mouse_up(&mut self, _input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
-        if let Some(cursor_position) = self.cursor_tile_position()
-            && let Some(cursor) = &self.cursor
+        if let Some(cursor) = &self.cursor
             && cursor.target_position.is_none()
         {
             if self.is_cursor_valid()
                 && let Some(cursor) = &mut self.cursor
             {
-                cursor.set_target_position(self.mouse_position, cursor_position);
+                cursor.set_target_position(
+                    self.mouse_position,
+                    cursor.get_potential_tile_position(self.mouse_position),
+                );
             } else if let Some(cursor) = &self.cursor
                 && let Some(original_position) = cursor.original_position
                 && self.is_cursor_valid_with_position(&cursor, original_position)
@@ -221,16 +224,13 @@ impl Editor {
         }
     }
 
-    pub fn cursor_tile_position(&self) -> Option<TileIndex> {
-        self.cursor.as_ref().map(|cursor| {
-            ((self.mouse_position + cursor.offset) / TILE_SIZE_PIXELS).map(|x| x.round() as isize)
-        })
-    }
-
     pub fn is_cursor_valid(&self) -> bool {
-        if let (Some(cursor), Some(cursor_position)) = (&self.cursor, self.cursor_tile_position()) {
+        if let Some(cursor) = &self.cursor {
             cursor.target_position.is_some()
-                || self.is_cursor_valid_with_position(cursor, cursor_position)
+                || self.is_cursor_valid_with_position(
+                    cursor,
+                    cursor.get_potential_tile_position(self.mouse_position),
+                )
         } else {
             false
         }
