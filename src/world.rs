@@ -114,13 +114,13 @@ impl World {
 
     pub fn key_down(&mut self, input: KeyCode) {
         match input {
-            KeyCode::R => {
-                let paused = self.paused;
-                let debug = self.debug;
-                *self = World::new().unwrap();
-                self.paused = paused;
-                self.debug = debug;
-            }
+            // KeyCode::R => {
+            //     let paused = self.paused;
+            //     let debug = self.debug;
+            //     *self = World::new().unwrap();
+            //     self.paused = paused;
+            //     self.debug = debug;
+            // }
             KeyCode::P => {
                 if macroquad::input::is_key_down(KeyCode::LeftShift) {
                     self.paused = true;
