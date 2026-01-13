@@ -295,16 +295,11 @@ impl Editor {
 
         if let Some(cursor) = &self.cursor {
             let cursor_position = cursor.get_position(self.mouse_position);
-            let cursor_valid = self.is_cursor_valid();
 
-            if cursor_valid || cursor.original_position.is_some() {
-                let potential_position =
-                    if !cursor_valid && let Some(original_position) = cursor.original_position {
-                        original_position
-                    } else {
-                        cursor.get_potential_tile_position(self.mouse_position)
-                    };
-
+            if self.is_cursor_valid()
+                && (cursor.target_position.is_none()
+                    || cursor.target_position != cursor.original_position)
+            {
                 for layer in 0..3 {
                     cursor.tiles.draw(
                         tiles,
@@ -312,8 +307,11 @@ impl Editor {
                         false,
                         layer,
                         Color::new(0.0, 0.0, 0.0, 1.0),
-                        !cursor_valid,
-                        potential_position.map(|x| x as Real) * TILE_SIZE_PIXELS,
+                        false,
+                        cursor
+                            .get_potential_tile_position(self.mouse_position)
+                            .map(|x| x as Real)
+                            * TILE_SIZE_PIXELS,
                     )
                 }
             }
