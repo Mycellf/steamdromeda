@@ -200,10 +200,14 @@ pub enum TileElementKind {
         direction: TileDirection,
         drag: u8,
     },
+    Pins {
+        protrusion: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub enum TileFunctionKind {
+    Core,
     Booster {
         /// Units = N
         force: Real,
@@ -219,6 +223,7 @@ impl TileElementKind {
             TileElementKind::FanBlade { .. } => {
                 bits_to_represent(self.num_animation_states() as u64)
             }
+            TileElementKind::Pins { .. } => 0,
         }
     }
 
@@ -227,12 +232,14 @@ impl TileElementKind {
             TileElementKind::FanBlade { radius, .. } => {
                 *radius as u32 * Self::FAN_MOTION_SUBSTEPS * 2
             }
+            TileElementKind::Pins { .. } => 1,
         }
     }
 
     pub fn color(&self) -> Color {
         match self {
             TileElementKind::FanBlade { .. } => Color::from_hex(0x2c333c),
+            TileElementKind::Pins { .. } => Color::from_hex(0x2c333c),
         }
     }
 }

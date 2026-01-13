@@ -131,6 +131,7 @@ impl Editor {
                 (point![0, 8], "tee_pipe"),
                 (point![1, 6], "straight_pipe"),
                 (point![1, 7], "corner_pipe"),
+                (point![1, 8], "core"),
             ] {
                 root_entity
                     .inner

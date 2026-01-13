@@ -1,0 +1,27 @@
+name = "core"
+display = "Core"
+shape = "Rect1x1"
+
+texture.rotate = false
+texture.origin = [144, 0]
+
+materials = ["Copper"]
+mass = 1
+
+[[function]]
+kind.Core = {}
+
+[[element]]
+position = [0, 0]
+kind.Pins = { protrusion = 2 }
+
+[[collider]]
+min = [0, 0]
+size = [8, 8]
+
+[[connections]]
+tile = [0, 0]
+right = "Generic"
+up = "Generic"
+left = "Generic"
+down = "Generic"

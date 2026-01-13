@@ -109,6 +109,7 @@ impl Entity {
 
             for function in &tile_kind.functions {
                 match function {
+                    TileFunctionKind::Core => {}
                     TileFunctionKind::Booster {
                         force,
                         direction: function_direction,
@@ -189,6 +190,7 @@ impl Entity {
 
                         tile.set_animation_state(*data_start, kind.num_animation_bits(), state);
                     }
+                    TileElementKind::Pins { .. } => {}
                 }
             }
         }
@@ -425,6 +427,36 @@ impl EntityTiles {
                             bounds.size().y as f32,
                             mul_colors(kind.color(), color),
                         );
+                    }
+                    TileElementKind::Pins { protrusion } => {
+                        if layer != 0 {
+                            continue;
+                        }
+
+                        let short_protrusion = protrusion.saturating_sub(1) as i8;
+                        let protrusion = *protrusion as i8;
+
+                        for (corner, size) in [
+                            (point![2, 8], vector![1, protrusion]),
+                            (point![5, 8], vector![1, short_protrusion]),
+                            (point![8, 5], vector![protrusion, 1]),
+                            (point![8, 2], vector![short_protrusion, 1]),
+                            (point![5, -protrusion], vector![1, protrusion]),
+                            (point![2, -short_protrusion], vector![1, short_protrusion]),
+                            (point![-protrusion, 2], vector![protrusion, 1]),
+                            (point![-short_protrusion, 5], vector![short_protrusion, 1]),
+                        ] {
+                            let corner =
+                                corner.map(|x| x as Real) + position.coords + tile_position.coords;
+
+                            macroquad::shapes::draw_rectangle(
+                                corner.x as f32,
+                                corner.y as f32,
+                                size.x as f32,
+                                size.y as f32,
+                                kind.color(),
+                            );
+                        }
                     }
                 }
             }
