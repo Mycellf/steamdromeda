@@ -42,6 +42,7 @@ pub struct Editor {
 
 #[derive(Clone, Debug)]
 pub struct Cursor {
+    pub root_entity: Option<EntityKey>,
     pub entities: SlotMap<EntityKey, EntityTiles>,
     pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
@@ -226,7 +227,7 @@ impl Editor {
         let mut changes = SecondaryMap::default();
 
         for (key, entity) in &mut cursor.entities {
-            let new_key = if entity.connections.is_empty() {
+            let new_key = if entity.connections.is_empty() || Some(key) == cursor.root_entity {
                 self.root_entity
             } else {
                 self.entities.insert(EntityTiles::default())
@@ -295,6 +296,7 @@ impl Editor {
         };
 
         let mut cursor = Cursor {
+            root_entity: None,
             entities: SlotMap::default(),
             offset: self.origin - self.mouse_position,
             original_position: (!copy).then_some(point![0, 0]),
@@ -395,6 +397,9 @@ impl Editor {
 
         for (key, entity) in entities {
             let new_key = cursor.entities.insert(entity);
+            if key == self.root_entity {
+                cursor.root_entity = Some(new_key);
+            }
 
             changes.insert(key, new_key);
         }
