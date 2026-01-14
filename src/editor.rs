@@ -49,6 +49,7 @@ pub struct Cursor {
     pub rotation_offset: TileDirection,
 
     pub target_position: Option<TileIndex>,
+    pub target_connections: SecondaryMap<EntityKey, EntityKey>,
     pub returning: bool,
 }
 
@@ -234,6 +235,11 @@ impl Editor {
                     .offset
                     .apply(|x| *x = exp_decay(*x, 0.0, 50.0, UPDATE_DT));
             }
+        } else if let Some(cursor) = &self.cursor {
+            self.cursor
+                .as_mut()
+                .expect("cursor should be Some")
+                .target_connections = self.get_cursor_connections(tiles, &cursor);
         }
     }
 
@@ -248,7 +254,7 @@ impl Editor {
         {
             original_connections
         } else {
-            self.get_cursor_connections(tiles, &cursor)
+            cursor.target_connections
         };
 
         for key in cursor.entities.keys() {
@@ -327,6 +333,7 @@ impl Editor {
             rotation_offset: TileDirection::Default,
 
             target_position: None,
+            target_connections: SecondaryMap::default(),
             returning: false,
         };
 
@@ -657,17 +664,39 @@ impl Editor {
         let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
             .map(|x| x.floor() as isize);
 
+        let connections = if let Some(cursor) = &self.cursor
+            && !cursor.returning
+        {
+            Some(
+                cursor
+                    .target_connections
+                    .iter()
+                    .map(|(_, &target)| (target, ()))
+                    .collect::<SecondaryMap<_, _>>(),
+            )
+        } else {
+            None
+        };
+
         Entity::draw_group(
             tiles,
             tile_atlas,
-            |entity| {
-                if (macroquad::input::is_key_down(KeyCode::LeftShift)
-                    || macroquad::input::is_key_down(KeyCode::RightShift))
-                    && entity.inner.offset_of(mouse_index).is_none()
-                {
-                    Color::new(0.5, 0.5, 0.5, 1.0)
+            |key, entity| {
+                if let Some(connections) = &connections {
+                    if connections.contains_key(key) {
+                        Color::new(1.0, 1.0, 1.0, 1.0)
+                    } else {
+                        Color::new(0.5, 0.5, 0.5, 1.0)
+                    }
                 } else {
-                    Color::new(1.0, 1.0, 1.0, 1.0)
+                    if (macroquad::input::is_key_down(KeyCode::LeftShift)
+                        || macroquad::input::is_key_down(KeyCode::RightShift))
+                        && entity.inner.offset_of(mouse_index).is_none()
+                    {
+                        Color::new(0.5, 0.5, 0.5, 1.0)
+                    } else {
+                        Color::new(1.0, 1.0, 1.0, 1.0)
+                    }
                 }
             },
             debug,
@@ -675,7 +704,7 @@ impl Editor {
             Some(fluid_material),
             self.entities
                 .iter()
-                .map(|(_, entity)| (self.origin, entity)),
+                .map(|(key, entity)| (self.origin, key, entity)),
         );
 
         if let Some(cursor) = &self.cursor {
@@ -690,28 +719,28 @@ impl Editor {
                 Entity::draw_group(
                     tiles,
                     tile_atlas,
-                    |_| Color::new(0.0, 0.0, 0.0, 1.0),
+                    |_, _| Color::new(0.0, 0.0, 0.0, 1.0),
                     false,
                     false,
                     None,
                     cursor
                         .entities
                         .iter()
-                        .map(|(_, entity)| (rounded_cursor_position, entity)),
+                        .map(|(key, entity)| (rounded_cursor_position, key, entity)),
                 );
             }
 
             Entity::draw_group(
                 tiles,
                 tile_atlas,
-                |_| Color::new(1.0, 1.0, 1.0, 1.0),
+                |_, _| Color::new(1.0, 1.0, 1.0, 1.0),
                 debug,
                 true,
                 None,
                 cursor
                     .entities
                     .iter()
-                    .map(|(_, entity)| (cursor_position, entity)),
+                    .map(|(key, entity)| (cursor_position, key, entity)),
             );
         }
     }

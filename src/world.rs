@@ -113,14 +113,14 @@ impl World {
         Entity::draw_group(
             &self.physics.tiles,
             &self.tile_atlas,
-            |_| Color::new(1.0, 1.0, 1.0, 1.0),
+            |_, _| Color::new(1.0, 1.0, 1.0, 1.0),
             self.debug,
             true,
             Some(&self.fluid_material),
             self.physics
                 .entities
                 .iter()
-                .map(|(_, entity)| (entity.corrected_display_position, &entity.tiles)),
+                .map(|(key, entity)| (entity.corrected_display_position, key, &entity.tiles)),
         );
 
         self.editor.draw(

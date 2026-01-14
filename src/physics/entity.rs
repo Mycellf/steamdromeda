@@ -53,14 +53,15 @@ pub enum EntityKind {
 }
 
 impl Entity {
+    /// It's ok to pass `EntityKey::null()` as it's simply passed back to the color function
     pub fn draw_group<'a>(
         tiles: &TileKindSet,
         tile_atlas: &Texture2D,
-        mut color: impl FnMut(&EntityTiles) -> Color,
+        mut color: impl FnMut(EntityKey, &EntityTiles) -> Color,
         debug: bool,
         draw_elements: bool,
         fluid_shader: Option<&Material>,
-        entities: impl Iterator<Item = (Point2<Real>, &'a EntityTiles)> + Clone,
+        entities: impl Iterator<Item = (Point2<Real>, EntityKey, &'a EntityTiles)> + Clone,
     ) {
         for layer in [0, 1, 3, 2] {
             if layer == 3 {
@@ -71,13 +72,13 @@ impl Entity {
                 }
             }
 
-            for (position, entity) in entities.clone() {
+            for (position, key, entity) in entities.clone() {
                 entity.draw(
                     tiles,
                     tile_atlas,
                     debug,
                     layer,
-                    color(entity),
+                    color(key, entity),
                     draw_elements,
                     position,
                 );
