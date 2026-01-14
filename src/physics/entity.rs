@@ -580,7 +580,12 @@ impl EntityTiles {
                 }
 
                 let flow = if let Some((source_flow, source_direction)) = flow {
-                    if self.flows[source_flow].fluid_kind != fluid_data.fluid_kind {
+                    let source_flow_data = &mut self.flows[source_flow];
+
+                    if source_flow_data.fluid_kind != fluid_data.fluid_kind
+                        && source_flow_data.fluid_kind.is_some()
+                        && fluid_data.fluid_kind.is_some()
+                    {
                         continue;
                     }
 
@@ -605,12 +610,19 @@ impl EntityTiles {
                         continue;
                     }
 
+                    source_flow_data.fluid_kind =
+                        source_flow_data.fluid_kind.or(fluid_data.fluid_kind);
+                    source_flow_data.fluid_amount += fluid_data.fluid_amount as u32;
+                    source_flow_data.fluid_capacity += tile_kind.fluid_capacity[i] as u32;
+                    source_flow_data.connected_tiles += 1;
+
                     source_flow
                 } else {
                     self.flows.insert(Flow {
                         fluid_kind: fluid_data.fluid_kind,
                         fluid_amount: fluid_data.fluid_amount as u32,
                         fluid_capacity: tile_kind.fluid_capacity[i] as u32,
+                        connected_tiles: 1,
                     })
                 };
 
@@ -659,6 +671,7 @@ pub struct Flow {
     pub fluid_kind: Option<Fluid>,
     pub fluid_amount: u32,
     pub fluid_capacity: u32,
+    pub connected_tiles: u32,
 }
 
 new_small_key_type! {
