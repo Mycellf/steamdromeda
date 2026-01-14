@@ -6,7 +6,7 @@ use macroquad::{
 };
 use miscellaneous_grids::{
     TileIndex,
-    multi_tile_grid::{IndexedTile, TileShape},
+    multi_tile_grid::{IndexedTile, RemovedTile, TileShape},
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
@@ -138,7 +138,6 @@ impl Editor {
                 (point![0, 8], "straight_pipe"),
                 (point![0, 6], "corner_pipe"),
                 (point![1, 8], "core"),
-                (point![4, 8], "piston_ferring"),
             ] {
                 root_entity
                     .inner
@@ -154,7 +153,7 @@ impl Editor {
 
             root_entity.update_flows(tiles);
 
-            let mut new_entity = EntityTiles::default();
+            let mut new_entity_1 = EntityTiles::default();
 
             for (position, name) in [
                 (point![2, 8], "piston_rod_end"),
@@ -162,7 +161,7 @@ impl Editor {
                 (point![4, 8], "piston_rod_attachment"),
                 (point![5, 8], "hull"),
             ] {
-                new_entity
+                new_entity_1
                     .inner
                     .insert_tile(
                         position,
@@ -174,30 +173,49 @@ impl Editor {
                     .expect("tiles shouldn't overlap");
             }
 
-            new_entity.update_flows(tiles);
+            new_entity_1.update_flows(tiles);
+
+            let mut new_entity_2 = EntityTiles::default();
+
+            for (position, name) in [(point![4, 8], "piston_ferring")] {
+                new_entity_2
+                    .inner
+                    .insert_tile(
+                        position,
+                        EntityTileData::new(TileMaterial::Copper),
+                        tiles
+                            .get_tile_shape(tiles.names[name], TileDirection::Default)
+                            .unwrap(),
+                    )
+                    .expect("tiles shouldn't overlap");
+            }
+
+            new_entity_2.update_flows(tiles);
+
+            let new_entity_2 = self.entities.insert(new_entity_2);
 
             let target_index = point![4, 8];
 
-            let connection = new_entity.connections.insert(EntityConnection {
-                target_entity: self.root_entity,
+            let connection = new_entity_1.connections.insert(EntityConnection {
+                target_entity: new_entity_2,
                 target_index,
             });
-            new_entity
+            new_entity_1
                 .inner
                 .get_tile_mut(target_index)
                 .unwrap()
                 .tile
                 .connection = Some(connection);
 
-            let new_entity = self.entities.insert(new_entity);
+            let new_entity_1 = self.entities.insert(new_entity_1);
 
-            let root_entity = &mut self.entities[self.root_entity];
+            let new_entity_2 = &mut self.entities[new_entity_2];
 
-            let connection = root_entity.connections.insert(EntityConnection {
-                target_entity: new_entity,
+            let connection = new_entity_2.connections.insert(EntityConnection {
+                target_entity: new_entity_1,
                 target_index,
             });
-            root_entity
+            new_entity_2
                 .inner
                 .get_tile_mut(target_index)
                 .unwrap()
@@ -226,12 +244,8 @@ impl Editor {
 
         let mut changes = SecondaryMap::default();
 
-        for (key, entity) in &mut cursor.entities {
-            let new_key = if entity.connections.is_empty() {
-                self.root_entity
-            } else {
-                self.entities.insert(EntityTiles::default())
-            };
+        for key in cursor.entities.keys() {
+            let new_key = self.entities.insert(EntityTiles::default());
             changes.insert(key, new_key);
         }
 
@@ -246,18 +260,17 @@ impl Editor {
         }
     }
 
-    /// source_entity should be deleted after merging
     pub fn merge_entities(
         tiles: &TileKindSet,
         source_offset: TileIndex,
         mut source_entity: EntityTiles,
         destination_entity: &mut EntityTiles,
     ) {
-        for IndexedTile {
-            tile: &(mut tile),
-            shape: &shape,
+        for RemovedTile {
+            mut tile,
+            shape,
             origin,
-        } in &source_entity.inner
+        } in source_entity.inner
         {
             if let Some(connection_key) = tile.connection {
                 let mut connection = source_entity
