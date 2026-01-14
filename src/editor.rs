@@ -42,7 +42,7 @@ pub struct Editor {
 
 #[derive(Clone, Debug)]
 pub struct Cursor {
-    pub entities: SecondaryMap<EntityKey, EntityTiles>,
+    pub entities: SlotMap<EntityKey, EntityTiles>,
     pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
     pub rotation_offset: TileDirection,
@@ -226,15 +226,13 @@ impl Editor {
         let mut changes = SecondaryMap::default();
 
         for (mut key, source_entity) in &mut cursor.entities {
-            if key != self.root_entity {
-                let new_key = if source_entity.connections.is_empty() {
-                    self.root_entity
-                } else {
-                    self.entities.insert(EntityTiles::default())
-                };
-                changes.insert(key, new_key);
-                key = new_key;
-            }
+            let new_key = if source_entity.connections.is_empty() {
+                self.root_entity
+            } else {
+                self.entities.insert(EntityTiles::default())
+            };
+            changes.insert(key, new_key);
+            key = new_key;
 
             let key = key;
             let destination_entity = &mut self.entities[key];
@@ -297,7 +295,7 @@ impl Editor {
         };
 
         let mut cursor = Cursor {
-            entities: SecondaryMap::new(),
+            entities: SlotMap::default(),
             offset: self.origin - self.mouse_position,
             original_position: (!copy).then_some(point![0, 0]),
             rotation_offset: TileDirection::Default,
@@ -306,16 +304,16 @@ impl Editor {
             returning: false,
         };
 
+        let mut entities = SecondaryMap::new();
+
         let mut stack = vec![(start_key, index)];
 
         while let Some((source_entity_key, source_index)) = stack.pop() {
-            if !cursor.entities.contains_key(source_entity_key) {
-                cursor
-                    .entities
-                    .insert(source_entity_key, EntityTiles::default());
+            if !entities.contains_key(source_entity_key) {
+                entities.insert(source_entity_key, EntityTiles::default());
             }
 
-            let destination_entity = &mut cursor.entities[source_entity_key];
+            let destination_entity = &mut entities[source_entity_key];
 
             if destination_entity.inner.offset_of(source_index).is_some() {
                 continue;
@@ -374,7 +372,7 @@ impl Editor {
         }
 
         if !copy {
-            for key in cursor.entities.keys() {
+            for key in entities.keys() {
                 let modified_entity = &mut self.entities[key];
 
                 modified_entity.inner.shrink_to_fit();
@@ -394,6 +392,18 @@ impl Editor {
                     modified_entity.update_flows(tiles);
                 }
             }
+        }
+
+        let mut changes = SecondaryMap::default();
+
+        for (key, entity) in entities {
+            let new_key = cursor.entities.insert(entity);
+
+            changes.insert(key, new_key);
+        }
+
+        for (_, entity) in &mut cursor.entities {
+            entity.update_connection_targets(&changes);
         }
 
         self.cursor = Some(cursor);
