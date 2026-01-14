@@ -363,6 +363,26 @@ pub struct EntityTiles {
 }
 
 impl EntityTiles {
+    pub fn get_tile_connection(
+        &self,
+        tiles: &TileKindSet,
+        direction: TileDirection,
+        index: TileIndex,
+    ) -> Option<TileConnection> {
+        let IndexedTile {
+            tile: _,
+            shape,
+            origin,
+        } = self.inner.get_tile(index)?;
+
+        let tile_index = origin + shape.shape_kind.offset();
+        let tile_kind = &tiles.kinds[shape.tile_kind];
+
+        let connection_index = index - tile_index.coords;
+
+        tile_kind.connections[shape.direction].inner[connection_index][direction]
+    }
+
     pub fn draw(
         &self,
         tiles: &TileKindSet,

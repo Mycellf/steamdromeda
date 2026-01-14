@@ -243,12 +243,12 @@ impl Editor {
             .target_position
             .expect("cursor should have a target position");
 
-        let mut changes = if let Some(original_connections) = cursor.original_connections
-            && cursor.returning
+        let mut changes = if cursor.returning
+            && let Some(original_connections) = cursor.original_connections
         {
             original_connections
         } else {
-            SecondaryMap::default()
+            self.get_cursor_connections(tiles, &cursor)
         };
 
         for key in cursor.entities.keys() {
@@ -273,6 +273,7 @@ impl Editor {
         }
     }
 
+    /// Assumes that the entities don't overlap, will panic if they do
     pub fn merge_entities(
         tiles: &TileKindSet,
         source_offset: TileIndex,
@@ -428,6 +429,98 @@ impl Editor {
         }
 
         self.cursor = Some(cursor);
+    }
+
+    /// Assumes that the cursor is valid
+    pub fn get_cursor_connections(
+        &self,
+        tiles: &TileKindSet,
+        cursor: &Cursor,
+    ) -> SecondaryMap<EntityKey, EntityKey> {
+        let cursor_position = cursor.get_position(self.mouse_position);
+        let cursor_index = cursor.get_potential_tile_position(self.mouse_position);
+        let priorities = self.get_connection_priorities(cursor_position);
+
+        let mut connections = SecondaryMap::default();
+
+        for (key, entity) in &cursor.entities {
+            'outer: for direction in priorities {
+                for IndexedTile {
+                    tile: _,
+                    shape,
+                    origin,
+                } in &entity.inner
+                {
+                    let tile_kind = &tiles.kinds[shape.tile_kind];
+
+                    let index = origin + shape.shape_kind.offset();
+
+                    for (offset, &tile_connections) in &tile_kind.connections[shape.direction].inner
+                    {
+                        if tile_connections[direction].is_none() {
+                            continue;
+                        };
+
+                        let index = index + offset.coords;
+                        let target_index = index + direction.offset() + cursor_index.coords;
+
+                        for (target_key, target_entity) in &self.entities {
+                            if target_entity
+                                .get_tile_connection(tiles, direction.flip(), target_index)
+                                .is_none()
+                            {
+                                continue;
+                            };
+
+                            connections.insert(key, target_key);
+
+                            break 'outer;
+                        }
+                    }
+                }
+            }
+        }
+
+        connections
+    }
+
+    pub fn get_connection_priorities(&self, cursor_position: Point2<Real>) -> [TileDirection; 4] {
+        let cursor_tile_position =
+            (cursor_position / TILE_SIZE_PIXELS + vector![0.5, 0.5]).map(|x| x.rem_euclid(1.0));
+
+        let primary_direction = match (
+            cursor_tile_position.y > cursor_tile_position.x,
+            cursor_tile_position.y > 1.0 - cursor_tile_position.x,
+        ) {
+            (true, true) => TileDirection::CounterClockwise,
+            (true, false) => TileDirection::Flipped,
+            (false, true) => TileDirection::Default,
+            (false, false) => TileDirection::Clockwise,
+        };
+
+        let secondary_direction = if matches!(
+            primary_direction,
+            TileDirection::Default | TileDirection::Flipped
+        ) {
+            if cursor_tile_position.y > 0.5 {
+                TileDirection::CounterClockwise
+            } else {
+                TileDirection::Clockwise
+            }
+        } else {
+            if cursor_tile_position.x > 0.5 {
+                TileDirection::Default
+            } else {
+                TileDirection::Flipped
+            }
+        };
+
+        [
+            primary_direction,
+            secondary_direction,
+            primary_direction.flip(),
+            secondary_direction.flip(),
+        ]
     }
 
     pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
