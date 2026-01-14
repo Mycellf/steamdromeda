@@ -71,8 +71,6 @@ impl Entity {
                 }
             }
 
-            let mut color = Color::new(1.0, 1.0, 1.0, 1.0);
-
             for (position, entity) in entities.clone() {
                 entity.draw(
                     tiles,
@@ -83,8 +81,6 @@ impl Entity {
                     draw_elements,
                     position,
                 );
-
-                color = Color::new(0.75, 0.75, 0.75, 1.0);
             }
 
             if layer == 3 {
