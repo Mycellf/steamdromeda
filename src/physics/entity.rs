@@ -411,7 +411,7 @@ impl EntityTiles {
                     *tile_data,
                     *shape_data,
                     color,
-                    debug,
+                    debug && layer != 3,
                     layer == 3,
                     origin,
                 );
