@@ -45,6 +45,7 @@ pub struct Cursor {
     pub entities: SlotMap<EntityKey, EntityTiles>,
     pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
+    pub original_connections: Option<SecondaryMap<EntityKey, EntityKey>>,
     pub rotation_offset: TileDirection,
 
     pub target_position: Option<TileIndex>,
@@ -242,9 +243,21 @@ impl Editor {
             .target_position
             .expect("cursor should have a target position");
 
-        let mut changes = SecondaryMap::default();
+        let mut changes = if let Some(original_connections) = cursor.original_connections
+            && cursor.returning
+        {
+            original_connections
+        } else {
+            SecondaryMap::default()
+        };
 
         for key in cursor.entities.keys() {
+            if let Some(&new_key) = changes.get(key)
+                && self.entities.contains_key(new_key)
+            {
+                continue;
+            }
+
             let new_key = self.entities.insert(EntityTiles::default());
             changes.insert(key, new_key);
         }
@@ -309,6 +322,7 @@ impl Editor {
             entities: SlotMap::default(),
             offset: self.origin - self.mouse_position,
             original_position: (!copy).then_some(point![0, 0]),
+            original_connections: (!copy).then_some(SecondaryMap::default()),
             rotation_offset: TileDirection::Default,
 
             target_position: None,
@@ -390,11 +404,6 @@ impl Editor {
                 if key != self.root_entity {
                     if modified_entity.inner.bounds().is_empty() {
                         self.entities.remove(key);
-                    } else if modified_entity.connections.is_empty() {
-                        let source = self.entities.remove(key).expect("source should be present");
-                        let destination = &mut self.entities[self.root_entity];
-
-                        Self::merge_entities(tiles, point![0, 0], source, destination);
                     }
                 } else {
                     modified_entity.update_flows(tiles);
@@ -408,6 +417,10 @@ impl Editor {
             let new_key = cursor.entities.insert(entity);
 
             changes.insert(key, new_key);
+
+            if let Some(original_connections) = &mut cursor.original_connections {
+                original_connections.insert(new_key, key);
+            }
         }
 
         for (_, entity) in &mut cursor.entities {
