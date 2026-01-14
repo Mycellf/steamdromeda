@@ -165,15 +165,25 @@ impl Editor {
             if cursor.offset.iter().all(|x| x.abs() < 0.5) {
                 let cursor = self.cursor.take().expect("cursor should be Some");
 
-                for (key, entity) in cursor.entities {
+                for (key, mut source_entity) in cursor.entities {
                     let destination_entity = &mut self.entities[key];
 
                     for RemovedTile {
-                        tile,
+                        mut tile,
                         shape,
                         origin,
-                    } in entity.inner
+                    } in source_entity.inner
                     {
+                        if let Some(connection_key) = tile.connection {
+                            let connection = source_entity
+                                .connections
+                                .remove(connection_key)
+                                .expect("connection key present in tile should be valid");
+
+                            tile.connection =
+                                Some(destination_entity.connections.insert(connection));
+                        }
+
                         destination_entity
                             .inner
                             .insert_tile(origin + target_position.coords, tile, shape)
@@ -228,24 +238,26 @@ impl Editor {
 
         let mut stack = vec![(start_key, index)];
 
-        while let Some((next_entity, next_index)) = stack.pop() {
-            if !cursor.entities.contains_key(next_entity) {
-                cursor.entities.insert(next_entity, EntityTiles::default());
+        while let Some((source_entity_key, source_index)) = stack.pop() {
+            if !cursor.entities.contains_key(source_entity_key) {
+                cursor
+                    .entities
+                    .insert(source_entity_key, EntityTiles::default());
             }
 
-            let destination_entity = &mut cursor.entities[next_entity];
+            let destination_entity = &mut cursor.entities[source_entity_key];
 
-            if destination_entity.inner.offset_of(next_index).is_some() {
+            if destination_entity.inner.offset_of(source_index).is_some() {
                 continue;
             }
 
-            let source_entity = &mut self.entities[next_entity];
+            let source_entity = &mut self.entities[source_entity_key];
 
             let Some(IndexedTile {
-                tile: &tile,
+                tile: &(mut tile),
                 shape: &shape,
                 origin,
-            }) = source_entity.inner.get_tile(next_index)
+            }) = source_entity.inner.get_tile(source_index)
             else {
                 continue;
             };
@@ -253,14 +265,9 @@ impl Editor {
             if !copy {
                 source_entity
                     .inner
-                    .remove_tile(next_index)
+                    .remove_tile(source_index)
                     .expect("Tile should still be available from the same index");
             }
-
-            destination_entity
-                .inner
-                .insert_tile(origin, tile, shape)
-                .expect("Tile should be valid as it was moved to the same place it was");
 
             let tile_kind = &tiles.kinds[shape.tile_kind];
             let corner = origin + shape.shape_kind.offset();
@@ -273,14 +280,35 @@ impl Editor {
                         continue;
                     };
 
-                    stack.push((next_entity, index + direction.offset()));
+                    stack.push((source_entity_key, index + direction.offset()));
                 }
             }
+
+            if let Some(connection_key) = tile.connection {
+                let connection = source_entity.connections[connection_key];
+
+                stack.push((connection.target_entity, connection.target_index));
+                tile.connection = Some(destination_entity.connections.insert(connection));
+            }
+
+            tile.clear_flows();
+
+            destination_entity
+                .inner
+                .insert_tile(origin, tile, shape)
+                .expect("Tile should be valid as it was moved to the same place it was");
         }
 
         if !copy {
             for key in cursor.entities.keys() {
-                self.entities[key].update_flows(tiles);
+                let modified_entity = &mut self.entities[key];
+
+                modified_entity.inner.shrink_to_fit();
+                if key != self.root_entity && modified_entity.inner.bounds().is_empty() {
+                    self.entities.remove(key);
+                } else {
+                    modified_entity.update_flows(tiles);
+                }
             }
         }
 

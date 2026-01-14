@@ -2,6 +2,7 @@ pub mod tile;
 
 use macroquad::{color::Color, input::KeyCode, prelude::Material, texture::Texture2D};
 use miscellaneous_grids::{
+    TileIndex,
     multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, TileShape},
     tile_rect::TileRect,
 };
@@ -9,7 +10,7 @@ use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};
 use rapier2d_f64::prelude::{
     ColliderBuilder, ColliderHandle, MassProperties, RigidBodyBuilder, RigidBodyHandle, SharedShape,
 };
-use slotmap::new_key_type;
+use slotmap::{SecondaryMap, new_key_type};
 use small_slot_map::{ReuseEmptySlots, SmallSlotMap, new_small_key_type};
 
 use crate::{
@@ -358,6 +359,7 @@ impl Entity {
 pub struct EntityTiles {
     pub inner: MultiTileGrid<EntityTileData, EntityTileShape>,
     pub flows: SmallSlotMap<FlowKey, Flow, ReuseEmptySlots>,
+    pub connections: SmallSlotMap<EntityConnectionKey, EntityConnection, ReuseEmptySlots>,
 }
 
 impl EntityTiles {
@@ -652,6 +654,14 @@ impl EntityTiles {
             stack.pop();
         }
     }
+
+    pub fn translate_connections(&mut self, changes: &SecondaryMap<EntityKey, EntityKey>) {
+        for (_, connection) in &mut self.connections {
+            if let Some(&new_key) = changes.get(connection.target_entity) {
+                connection.target_entity = new_key;
+            };
+        }
+    }
 }
 
 fn mul_colors(lhs: Color, rhs: Color) -> Color {
@@ -675,5 +685,15 @@ pub struct Flow {
 }
 
 new_small_key_type! {
-    pub struct FlowKey(u8);
+    pub struct FlowKey(u16);
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct EntityConnection {
+    pub target_entity: EntityKey,
+    pub target_index: TileIndex,
+}
+
+new_small_key_type! {
+    pub struct EntityConnectionKey(u16);
 }

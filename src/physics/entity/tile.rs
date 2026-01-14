@@ -21,7 +21,7 @@ use small_slot_map::{InvalidateEmptySlots, SmallSlotMap, new_small_key_type};
 use crate::physics::{
     Real, TILE_SIZE_PIXELS,
     bounding_box::BoundingBox,
-    entity::{FlowKey, Fluid},
+    entity::{EntityConnectionKey, FlowKey, Fluid},
 };
 
 pub const FLOW_COLORS: [Color; 7] = [
@@ -187,8 +187,8 @@ impl TileKind {
                 let Some(flow) = fluids[i].flow else { continue };
 
                 // TODO: Select color by fluid kind
-                let flow_color_index = (flow.0.get() - 1) % FLOW_COLORS.len() as u8;
-                let fluid_color = FLOW_COLORS[flow_color_index as usize];
+                let flow_color_index = (flow.0.get() - 1) as usize % FLOW_COLORS.len();
+                let fluid_color = FLOW_COLORS[flow_color_index];
 
                 draw_texture(
                     self.fluid_textures_start + i as u8,
@@ -383,6 +383,7 @@ pub struct EntityTileData {
     pub collider_start: u16,
 
     pub fluids: [TileFluidData; 2],
+    pub connection: Option<EntityConnectionKey>,
 }
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -401,6 +402,7 @@ impl EntityTileData {
             collider_start: 0,
 
             fluids: Default::default(),
+            connection: None,
         }
     }
 
