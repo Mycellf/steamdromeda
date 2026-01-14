@@ -45,6 +45,7 @@ pub struct Cursor {
     pub rotation_offset: TileDirection,
 
     pub target_position: Option<TileIndex>,
+    pub returning: bool,
 }
 
 impl Cursor {
@@ -211,6 +212,7 @@ impl Editor {
                     rotation_offset: TileDirection::Default,
 
                     target_position: None,
+                    returning: false,
                 });
             } else if let Some(RemovedTile {
                 mut tile,
@@ -232,6 +234,7 @@ impl Editor {
                     rotation_offset: TileDirection::Default,
 
                     target_position: None,
+                    returning: false,
                 });
 
                 root_entity.update_flows(tiles);
@@ -263,6 +266,7 @@ impl Editor {
                     && let Some(cursor) = &mut self.cursor
                 {
                     cursor.set_target_position(self.mouse_position, original_position);
+                    cursor.returning = true;
                 } else {
                     self.cursor = None;
                 }
@@ -362,10 +366,7 @@ impl Editor {
         if let Some(cursor) = &self.cursor {
             let cursor_position = cursor.get_position(self.mouse_position);
 
-            if self.is_cursor_valid()
-                && (cursor.target_position.is_none()
-                    || cursor.target_position != cursor.original_position)
-            {
+            if self.is_cursor_valid() && !cursor.returning {
                 Entity::draw_group(
                     tiles,
                     tile_atlas,
