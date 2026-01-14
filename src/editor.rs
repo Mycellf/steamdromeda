@@ -141,6 +141,7 @@ impl Editor {
                 (point![2, 8], "piston_rod_end"),
                 (point![3, 8], "piston_rod"),
                 (point![4, 8], "piston_rod_attachment"),
+                (point![4, 7], "piston_ferring"),
             ] {
                 root_entity
                     .inner
