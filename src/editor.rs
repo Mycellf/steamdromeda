@@ -45,11 +45,11 @@ pub struct Cursor {
     pub entities: SlotMap<EntityKey, EntityTiles>,
     pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
-    pub original_connections: Option<SecondaryMap<EntityKey, EntityKey>>,
+    pub original_connections: Option<SecondaryMap<EntityKey, Vec<EntityKey>>>,
     pub rotation_offset: TileDirection,
 
     pub target_position: Option<TileIndex>,
-    pub target_connections: SecondaryMap<EntityKey, EntityKey>,
+    pub target_connections: SecondaryMap<EntityKey, Vec<EntityKey>>,
     pub returning: bool,
 }
 
@@ -236,10 +236,13 @@ impl Editor {
                     .apply(|x| *x = exp_decay(*x, 0.0, 50.0, UPDATE_DT));
             }
         } else if let Some(cursor) = &self.cursor {
+            let get_all = macroquad::input::is_key_down(KeyCode::LeftShift)
+                || macroquad::input::is_key_down(KeyCode::RightShift);
+
             self.cursor
                 .as_mut()
                 .expect("cursor should be Some")
-                .target_connections = self.get_cursor_connections(tiles, &cursor);
+                .target_connections = self.get_cursor_connections(tiles, &cursor, get_all);
         }
     }
 
@@ -249,7 +252,7 @@ impl Editor {
             .target_position
             .expect("cursor should have a target position");
 
-        let mut changes = if cursor.returning
+        let connections = if cursor.returning
             && let Some(original_connections) = cursor.original_connections
         {
             original_connections
@@ -257,23 +260,50 @@ impl Editor {
             cursor.target_connections
         };
 
+        let mut cursor_changes = SecondaryMap::default();
+        let mut destination_changes = SecondaryMap::default();
+
+        for (key, connections) in connections {
+            let &[destination, ..] = &connections[..] else {
+                continue;
+            };
+
+            cursor_changes.insert(key, destination);
+
+            for &connection in connections.get(1..).into_iter().flatten() {
+                destination_changes.insert(connection, destination);
+
+                let source_entity = self
+                    .entities
+                    .remove(connection)
+                    .expect("source entity should be present");
+                let destination_entity = &mut self.entities[destination];
+
+                Self::merge_entities(tiles, point![0, 0], source_entity, destination_entity);
+            }
+        }
+
+        for (_, entity) in &mut self.entities {
+            entity.update_connection_targets(&destination_changes);
+        }
+
         for key in cursor.entities.keys() {
-            if let Some(&new_key) = changes.get(key)
+            if let Some(&new_key) = cursor_changes.get(key)
                 && self.entities.contains_key(new_key)
             {
                 continue;
             }
 
             let new_key = self.entities.insert(EntityTiles::default());
-            changes.insert(key, new_key);
+            cursor_changes.insert(key, new_key);
         }
 
         for (_, entity) in &mut cursor.entities {
-            entity.update_connection_targets(&changes);
+            entity.update_connection_targets(&cursor_changes);
         }
 
         for (key, source_entity) in cursor.entities {
-            let destination_entity = &mut self.entities[changes[key]];
+            let destination_entity = &mut self.entities[cursor_changes[key]];
 
             Self::merge_entities(tiles, target_position, source_entity, destination_entity);
         }
@@ -427,7 +457,7 @@ impl Editor {
             changes.insert(key, new_key);
 
             if let Some(original_connections) = &mut cursor.original_connections {
-                original_connections.insert(new_key, key);
+                original_connections.insert(new_key, vec![key]);
             }
         }
 
@@ -439,11 +469,14 @@ impl Editor {
     }
 
     /// Assumes that the cursor is valid
+    ///
+    /// TODO: get_all doesn't make sure all requested connections are valid
     pub fn get_cursor_connections(
         &self,
         tiles: &TileKindSet,
         cursor: &Cursor,
-    ) -> SecondaryMap<EntityKey, EntityKey> {
+        get_all: bool,
+    ) -> SecondaryMap<EntityKey, Vec<EntityKey>> {
         let cursor_position = cursor.get_position(self.mouse_position);
         let cursor_index = cursor.get_potential_tile_position(self.mouse_position);
         let priorities = self.get_connection_priorities(cursor_position);
@@ -479,9 +512,19 @@ impl Editor {
                                 continue;
                             };
 
-                            connections.insert(key, target_key);
+                            if !connections.contains_key(key) {
+                                connections.insert(key, Vec::new());
+                            }
 
-                            break 'outer;
+                            let connections = &mut connections[key];
+
+                            if !connections.contains(&target_key) {
+                                connections.push(target_key);
+                            }
+
+                            if !get_all {
+                                break 'outer;
+                            }
                         }
                     }
                 }
@@ -671,7 +714,8 @@ impl Editor {
                 cursor
                     .target_connections
                     .iter()
-                    .map(|(_, &target)| (target, ()))
+                    .flat_map(|(_, target)| target)
+                    .map(|&target| (target, ()))
                     .collect::<SecondaryMap<_, _>>(),
             )
         } else {
