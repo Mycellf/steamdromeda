@@ -245,7 +245,9 @@ impl Editor {
         if let Some(cursor) = &self.cursor
             && cursor.target_position.is_none()
         {
-            if self.is_cursor_valid()
+            if self.mouse_position.x - self.origin.x < -24.0 {
+                self.cursor = None;
+            } else if self.is_cursor_valid()
                 && let Some(cursor) = &mut self.cursor
             {
                 cursor.set_target_position(
