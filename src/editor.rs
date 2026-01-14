@@ -525,8 +525,8 @@ impl Editor {
         [
             primary_direction,
             secondary_direction,
-            primary_direction.flip(),
             secondary_direction.flip(),
+            primary_direction.flip(),
         ]
     }
 
