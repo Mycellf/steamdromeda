@@ -177,19 +177,23 @@ impl TileKind {
 
         if draw_fluids {
             for i in 0..2 {
-                if self.fluid_capacity[i] == 0 {
+                let capacity = self.fluid_capacity[i];
+                let amount = fluids[i].fluid_amount;
+
+                if capacity == 0 || amount == 0 {
                     continue;
                 }
 
                 let Some(flow) = fluids[i].flow else { continue };
 
+                // TODO: Select color by fluid kind
                 let flow_color_index = (flow.0.get() - 1) % FLOW_COLORS.len() as u8;
                 let fluid_color = FLOW_COLORS[flow_color_index as usize];
 
                 draw_texture(
                     self.fluid_textures_start + i as u8,
                     Color {
-                        a: 0.5,
+                        a: amount as f32 / capacity as f32,
                         ..fluid_color
                     },
                     index,
