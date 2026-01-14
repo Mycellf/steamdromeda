@@ -6,7 +6,7 @@ use macroquad::{
 };
 use miscellaneous_grids::{
     TileIndex,
-    multi_tile_grid::{IndexedTile, RemovedTile, TileShape},
+    multi_tile_grid::{IndexedTile, TileShape},
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
@@ -17,7 +17,7 @@ use crate::{
     physics::{
         Real, TILE_SIZE_PIXELS,
         entity::{
-            Entity, EntityKey, EntityTiles,
+            Entity, EntityConnection, EntityKey, EntityTiles,
             tile::{
                 EntityTileData, EntityTileShape, TileConnection, TileDirection, TileKindSet,
                 TileMaterial,
@@ -138,10 +138,7 @@ impl Editor {
                 (point![1, 6], "straight_pipe"),
                 (point![1, 7], "corner_pipe"),
                 (point![1, 8], "core"),
-                (point![2, 8], "piston_rod_end"),
-                (point![3, 8], "piston_rod"),
-                (point![4, 8], "piston_rod_attachment"),
-                (point![4, 7], "piston_ferring"),
+                (point![4, 8], "piston_ferring"),
             ] {
                 root_entity
                     .inner
@@ -156,42 +153,62 @@ impl Editor {
             }
 
             root_entity.update_flows(tiles);
+
+            let mut new_entity = EntityTiles::default();
+
+            for (position, name) in [
+                (point![2, 8], "piston_rod_end"),
+                (point![3, 8], "piston_rod"),
+                (point![4, 8], "piston_rod_attachment"),
+            ] {
+                new_entity
+                    .inner
+                    .insert_tile(
+                        position,
+                        EntityTileData::new(TileMaterial::Copper),
+                        tiles
+                            .get_tile_shape(tiles.names[name], TileDirection::Default)
+                            .unwrap(),
+                    )
+                    .expect("tiles shouldn't overlap");
+            }
+
+            new_entity.update_flows(tiles);
+
+            let target_index = point![4, 8];
+
+            let connection = new_entity.connections.insert(EntityConnection {
+                target_entity: self.root_entity,
+                target_index,
+            });
+            new_entity
+                .inner
+                .get_tile_mut(target_index)
+                .unwrap()
+                .tile
+                .connection = Some(connection);
+
+            let new_entity = self.entities.insert(new_entity);
+
+            let root_entity = &mut self.entities[self.root_entity];
+
+            let connection = root_entity.connections.insert(EntityConnection {
+                target_entity: new_entity,
+                target_index,
+            });
+            root_entity
+                .inner
+                .get_tile_mut(target_index)
+                .unwrap()
+                .tile
+                .connection = Some(connection);
         }
 
-        if let Some(cursor) = &self.cursor
-            && let Some(target_position) = cursor.target_position
-            && let Some(cursor) = &mut self.cursor
+        if let Some(cursor) = &mut self.cursor
+            && cursor.target_position.is_some()
         {
             if cursor.offset.iter().all(|x| x.abs() < 0.5) {
-                let cursor = self.cursor.take().expect("cursor should be Some");
-
-                for (key, mut source_entity) in cursor.entities {
-                    let destination_entity = &mut self.entities[key];
-
-                    for RemovedTile {
-                        mut tile,
-                        shape,
-                        origin,
-                    } in source_entity.inner
-                    {
-                        if let Some(connection_key) = tile.connection {
-                            let connection = source_entity
-                                .connections
-                                .remove(connection_key)
-                                .expect("connection key present in tile should be valid");
-
-                            tile.connection =
-                                Some(destination_entity.connections.insert(connection));
-                        }
-
-                        destination_entity
-                            .inner
-                            .insert_tile(origin + target_position.coords, tile, shape)
-                            .expect("The placement area should be valid");
-                    }
-
-                    destination_entity.update_flows(tiles);
-                }
+                self.place_cursor(tiles)
             } else {
                 cursor
                     .offset
@@ -200,16 +217,59 @@ impl Editor {
         }
     }
 
-    pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
-        self.mouse_position = position;
+    pub fn place_cursor(&mut self, tiles: &TileKindSet) {
+        let mut cursor = self.cursor.take().expect("cursor should be Some");
+        let target_position = cursor
+            .target_position
+            .expect("cursor should have a target position");
 
-        if input == MouseButton::Left && self.cursor.is_none() {
-            let mouse_index =
-                ((position - self.origin.coords) / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
-            let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
-                || macroquad::input::is_key_down(KeyCode::RightAlt);
+        let mut changes = SecondaryMap::default();
 
-            self.grab_tile(tiles, mouse_index, copy);
+        for (mut key, source_entity) in &mut cursor.entities {
+            if key != self.root_entity {
+                let new_key = if source_entity.connections.is_empty() {
+                    self.root_entity
+                } else {
+                    self.entities.insert(EntityTiles::default())
+                };
+                changes.insert(key, new_key);
+                key = new_key;
+            }
+
+            let key = key;
+            let destination_entity = &mut self.entities[key];
+
+            for IndexedTile {
+                tile: &(mut tile),
+                shape: &shape,
+                origin,
+            } in &source_entity.inner
+            {
+                if let Some(connection_key) = tile.connection {
+                    let mut connection = source_entity
+                        .connections
+                        .remove(connection_key)
+                        .expect("connection key of tile should be valid");
+
+                    connection.target_index += target_position.coords;
+
+                    tile.connection = Some(destination_entity.connections.insert(connection));
+                }
+
+                destination_entity
+                    .inner
+                    .insert_tile(origin + target_position.coords, tile, shape)
+                    .expect("the placement area should be valid");
+            }
+
+            destination_entity.update_flows(tiles);
+        }
+
+        for mut key in cursor.entities.keys() {
+            if let Some(&new_key) = changes.get(key) {
+                key = new_key;
+            }
+            self.entities[key].update_connection_targets(&changes);
         }
     }
 
@@ -289,6 +349,10 @@ impl Editor {
 
                 stack.push((connection.target_entity, connection.target_index));
                 tile.connection = Some(destination_entity.connections.insert(connection));
+
+                if !copy {
+                    source_entity.connections.remove(connection_key);
+                }
             }
 
             tile.clear_flows();
@@ -313,6 +377,19 @@ impl Editor {
         }
 
         self.cursor = Some(cursor);
+    }
+
+    pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
+        self.mouse_position = position;
+
+        if input == MouseButton::Left && self.cursor.is_none() {
+            let mouse_index =
+                ((position - self.origin.coords) / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
+            let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
+                || macroquad::input::is_key_down(KeyCode::RightAlt);
+
+            self.grab_tile(tiles, mouse_index, copy);
+        }
     }
 
     pub fn mouse_up(&mut self, _tiles: &TileKindSet, _input: MouseButton, position: Point2<Real>) {

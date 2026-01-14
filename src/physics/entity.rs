@@ -655,7 +655,7 @@ impl EntityTiles {
         }
     }
 
-    pub fn translate_connections(&mut self, changes: &SecondaryMap<EntityKey, EntityKey>) {
+    pub fn update_connection_targets(&mut self, changes: &SecondaryMap<EntityKey, EntityKey>) {
         for (_, connection) in &mut self.connections {
             if let Some(&new_key) = changes.get(connection.target_entity) {
                 connection.target_entity = new_key;
