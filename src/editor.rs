@@ -10,7 +10,7 @@ use miscellaneous_grids::{
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
-use slotmap::SlotMap;
+use slotmap::{SecondaryMap, SlotMap};
 
 use crate::{
     UPDATE_DT,
@@ -39,7 +39,7 @@ pub struct Editor {
 
 #[derive(Clone, Debug)]
 pub struct Cursor {
-    pub tiles: EntityTiles,
+    pub entities: SecondaryMap<EntityKey, EntityTiles>,
     pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
     pub rotation_offset: TileDirection,
@@ -83,7 +83,9 @@ impl Cursor {
     }
 
     pub fn rotate_counter_clockwise(&mut self) {
-        self.tiles = self.tiles.rotate_counter_clockwise();
+        for (_, entity) in &mut self.entities {
+            *entity = entity.rotate_counter_clockwise();
+        }
         self.offset = vector![-self.offset.y - TILE_SIZE_PIXELS, self.offset.x];
         self.rotation_offset = self
             .rotation_offset
@@ -156,21 +158,23 @@ impl Editor {
             if cursor.offset.iter().all(|x| x.abs() < 0.5) {
                 let cursor = self.cursor.take().expect("cursor should be Some");
 
-                let root_entity = &mut self.entities[self.root_entity];
+                for (key, entity) in cursor.entities {
+                    let destination_entity = &mut self.entities[key];
 
-                for RemovedTile {
-                    tile,
-                    shape,
-                    origin,
-                } in cursor.tiles.inner
-                {
-                    root_entity
-                        .inner
-                        .insert_tile(origin + target_position.coords, tile, shape)
-                        .expect("The placement area should be valid");
+                    for RemovedTile {
+                        tile,
+                        shape,
+                        origin,
+                    } in entity.inner
+                    {
+                        destination_entity
+                            .inner
+                            .insert_tile(origin + target_position.coords, tile, shape)
+                            .expect("The placement area should be valid");
+                    }
+
+                    destination_entity.update_flows(tiles);
                 }
-
-                root_entity.update_flows(tiles);
             } else {
                 cursor
                     .offset
@@ -204,8 +208,11 @@ impl Editor {
                     .insert_tile(origin, tile, *shape)
                     .expect("tiles should be empty");
 
+                let mut entities = SecondaryMap::default();
+                entities.insert(self.root_entity, cursor_tiles);
+
                 self.cursor = Some(Cursor {
-                    tiles: cursor_tiles,
+                    entities,
                     offset: self.origin - self.mouse_position,
                     original_position: None,
                     rotation_offset: TileDirection::Default,
@@ -226,8 +233,11 @@ impl Editor {
                     .insert_tile(origin, tile, shape)
                     .expect("tiles should be empty");
 
+                let mut entities = SecondaryMap::default();
+                entities.insert(self.root_entity, cursor_tiles);
+
                 self.cursor = Some(Cursor {
-                    tiles: cursor_tiles,
+                    entities,
                     offset: self.origin - self.mouse_position,
                     original_position: Some(point![0, 0]),
                     rotation_offset: TileDirection::Default,
@@ -310,13 +320,18 @@ impl Editor {
         cursor: &Cursor,
         cursor_position: TileIndex,
     ) -> bool {
-        cursor.tiles.inner.iter().all(
-            |IndexedTile {
-                 tile: _,
-                 shape,
-                 origin,
-             }| self.can_insert_tile(origin + cursor_position.coords, *shape),
-        )
+        cursor
+            .entities
+            .iter()
+            .map(|(_, entity)| &entity.inner)
+            .flatten()
+            .all(
+                |IndexedTile {
+                     tile: _,
+                     shape,
+                     origin,
+                 }| self.can_insert_tile(origin + cursor_position.coords, *shape),
+            )
     }
 
     pub fn mouse_moved(&mut self, position: Point2<Real>) {
@@ -370,6 +385,11 @@ impl Editor {
             let cursor_position = cursor.get_position(self.mouse_position);
 
             if self.is_cursor_valid() && !cursor.returning {
+                let rounded_cursor_position = cursor
+                    .get_potential_tile_position(self.mouse_position)
+                    .map(|x| x as Real)
+                    * TILE_SIZE_PIXELS;
+
                 Entity::draw_group(
                     tiles,
                     tile_atlas,
@@ -377,14 +397,10 @@ impl Editor {
                     false,
                     false,
                     None,
-                    [(
-                        cursor
-                            .get_potential_tile_position(self.mouse_position)
-                            .map(|x| x as Real)
-                            * TILE_SIZE_PIXELS,
-                        &cursor.tiles,
-                    )]
-                    .into_iter(),
+                    cursor
+                        .entities
+                        .iter()
+                        .map(|(_, entity)| (rounded_cursor_position, entity)),
                 );
             }
 
@@ -395,7 +411,10 @@ impl Editor {
                 debug,
                 true,
                 None,
-                [(cursor_position, &cursor.tiles)].into_iter(),
+                cursor
+                    .entities
+                    .iter()
+                    .map(|(_, entity)| (cursor_position, entity)),
             );
         }
     }
