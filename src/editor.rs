@@ -161,12 +161,13 @@ impl Editor {
                 (point![2, 8], "piston_rod_end"),
                 (point![3, 8], "piston_rod"),
                 (point![4, 8], "piston_rod_attachment"),
+                (point![5, 8], "hull"),
             ] {
                 new_entity
                     .inner
                     .insert_tile(
                         position,
-                        EntityTileData::new(TileMaterial::Copper),
+                        EntityTileData::new(TileMaterial::Brass),
                         tiles
                             .get_tile_shape(tiles.names[name], TileDirection::Default)
                             .unwrap(),
