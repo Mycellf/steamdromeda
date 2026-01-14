@@ -228,8 +228,7 @@ pub const FLUID_VERTEX_SHADER: &str = r#"
     attribute vec4 normal;
 
     varying lowp vec4 color;
-    varying lowp vec2 uv;
-    varying highp vec2 pos;
+    varying highp vec2 uv;
 
     uniform mat4 Model;
     uniform mat4 Projection;
@@ -238,25 +237,24 @@ pub const FLUID_VERTEX_SHADER: &str = r#"
         gl_Position = Projection * Model * vec4(position, 1);
         color = color0 / 255.0;
         uv = texcoord;
-        pos = position.xy;
     }
 "#;
 
 pub const FLUID_FRAGMENT_SHADER: &str = r#"
     #version 100
     varying lowp vec4 color;
-    varying lowp vec2 uv;
-    varying highp vec2 pos;
+    varying highp vec2 uv;
 
     uniform sampler2D Texture;
     uniform lowp vec4 _Time;
 
     void main() {
-        if (texture2D(Texture, uv).a == 0.0) {
+        if (texture2D(Texture, mod(uv, 1.0)).a == 0.0) {
             discard;
         }
 
         lowp float time = _Time.x * 0.5;
+        lowp vec2 pos = mod(uv, 1.0) * 8.0 + floor(uv);
 
         lowp float noise1 = (sin(pos.x * 32.0 - time * 2.0) + sin(pos.y * 32.0 + pos.x * 16.0 + time)) * 0.25 + 0.5;
         lowp float noise2 = (sin(pos.x * 32.0 + pos.y * 16.0 + time * 5.0) + sin(pos.y * 32.0 - time * 3.0)) * 0.25 + 0.5;

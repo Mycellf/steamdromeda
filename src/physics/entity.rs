@@ -413,6 +413,7 @@ impl EntityTiles {
                     color,
                     debug,
                     layer == 3,
+                    origin,
                 );
             }
 

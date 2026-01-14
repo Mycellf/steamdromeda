@@ -8,7 +8,7 @@ use macroquad::{
     texture::{DrawTextureParams, Texture2D},
 };
 use miscellaneous_grids::{
-    TileIndexOffset,
+    TileIndex, TileIndexOffset,
     multi_tile_grid::TileShape,
     tile_grid::{Empty, TileGrid},
     tile_rect::TileRect,
@@ -123,6 +123,7 @@ impl TileKind {
         color: Color,
         debug: bool,
         draw_fluids: bool,
+        index: TileIndex,
     ) {
         let collider = &self.colliders;
 
@@ -145,13 +146,13 @@ impl TileKind {
             }
             .coords;
 
-        let draw_texture = |offset: u8, texture_color: Color| {
+        let draw_texture = |offset: u8, texture_color: Color, uv_offset: TileIndex| {
             let mut texture_origin = texture_origin;
             texture_origin.y += texture_size.y * offset as Real;
 
             let bounds = Rect {
-                x: texture_origin.x as f32,
-                y: texture_origin.y as f32,
+                x: texture_origin.x as f32 + uv_offset.x as f32 * tile_atlas.width(),
+                y: texture_origin.y as f32 + uv_offset.y as f32 * tile_atlas.height(),
                 w: texture_size.x as f32,
                 h: texture_size.y as f32,
             };
@@ -191,12 +192,14 @@ impl TileKind {
                         a: 0.5,
                         ..fluid_color
                     },
+                    index,
                 );
             }
         } else {
             draw_texture(
                 self.materials[material].unwrap_or_default(),
                 Color::new(1.0, 1.0, 1.0, 1.0),
+                point![0, 0],
             );
         }
 
