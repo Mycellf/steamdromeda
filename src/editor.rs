@@ -72,8 +72,7 @@ impl Cursor {
         if let Some(target_position) = self.target_position {
             target_position
         } else {
-            (self.get_position(mouse_position.map(|x| x.floor())) / TILE_SIZE_PIXELS)
-                .map(|x| x.round() as isize)
+            (self.get_position(mouse_position) / TILE_SIZE_PIXELS).map(|x| x.round() as isize)
         }
     }
 
