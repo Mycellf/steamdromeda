@@ -539,6 +539,11 @@ impl EntityTiles {
 
         rotated.flows = self.flows.clone();
 
+        rotated.connections = self.connections.clone();
+        for (_, connection) in &mut rotated.connections {
+            connection.target_index = point![-connection.target_index.y, connection.target_index.x];
+        }
+
         rotated
     }
 
