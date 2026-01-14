@@ -253,8 +253,8 @@ pub const FLUID_FRAGMENT_SHADER: &str = r#"
             discard;
         }
 
-        lowp float time = floor(_Time.x * 10.0) / 40.0;
-        lowp vec2 pos = mod(uv, 1.0) * 8.0 + floor(uv);
+        highp float time = floor(_Time.x * 10.0) / 40.0;
+        highp vec2 pos = mod(uv, 1.0) * 8.0 + mod(floor(uv), 8.0) * 16.0;
 
         lowp float noise1 = (sin(pos.x * 32.0 - time * 2.0) + sin(pos.y * 32.0 + pos.x * 16.0 + time)) * 0.25 + 0.5;
         lowp float noise2 = (sin(pos.x * 32.0 + pos.y * 16.0 + time * 5.0) + sin(pos.y * 32.0 - time * 3.0)) * 0.25 + 0.5;
