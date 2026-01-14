@@ -225,26 +225,26 @@ impl Editor {
 
         let mut changes = SecondaryMap::default();
 
-        for (mut key, source_entity) in &mut cursor.entities {
-            let new_key = if source_entity.connections.is_empty() {
+        for (key, entity) in &mut cursor.entities {
+            let new_key = if entity.connections.is_empty() {
                 self.root_entity
             } else {
                 self.entities.insert(EntityTiles::default())
             };
             changes.insert(key, new_key);
-            key = new_key;
+        }
+
+        for (_, entity) in &mut cursor.entities {
+            entity.update_connection_targets(&changes);
+        }
+
+        for (key, source_entity) in cursor.entities {
+            let key = changes[key];
 
             let key = key;
             let destination_entity = &mut self.entities[key];
 
             Self::merge_entities(tiles, target_position, source_entity, destination_entity);
-        }
-
-        for mut key in cursor.entities.keys() {
-            if let Some(&new_key) = changes.get(key) {
-                key = new_key;
-            }
-            self.entities[key].update_connection_targets(&changes);
         }
     }
 
@@ -252,7 +252,7 @@ impl Editor {
     pub fn merge_entities(
         tiles: &TileKindSet,
         source_offset: TileIndex,
-        source_entity: &mut EntityTiles,
+        mut source_entity: EntityTiles,
         destination_entity: &mut EntityTiles,
     ) {
         for IndexedTile {
@@ -380,13 +380,10 @@ impl Editor {
                     if modified_entity.inner.bounds().is_empty() {
                         self.entities.remove(key);
                     } else if modified_entity.connections.is_empty() {
-                        let [source, destination] = self
-                            .entities
-                            .get_disjoint_mut([key, self.root_entity])
-                            .expect("both keys should be valid and key should not refer to the root entity");
+                        let source = self.entities.remove(key).expect("source should be present");
+                        let destination = &mut self.entities[self.root_entity];
 
                         Self::merge_entities(tiles, point![0, 0], source, destination);
-                        self.entities.remove(key);
                     }
                 } else {
                     modified_entity.update_flows(tiles);
