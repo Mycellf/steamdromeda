@@ -72,7 +72,7 @@ impl Cursor {
         if let Some(target_position) = self.target_position {
             target_position
         } else {
-            (self.get_position(mouse_position).map(|x| x.round()) / TILE_SIZE_PIXELS)
+            (self.get_position(mouse_position.map(|x| x.floor())) / TILE_SIZE_PIXELS)
                 .map(|x| x.round() as isize)
         }
     }
@@ -277,12 +277,16 @@ impl Editor {
     pub fn key_down(&mut self, input: KeyCode) {
         match input {
             KeyCode::Q => {
-                if let Some(cursor) = &mut self.cursor {
+                if let Some(cursor) = &mut self.cursor
+                    && !cursor.returning
+                {
                     cursor.rotate_counter_clockwise();
                 }
             }
             KeyCode::E => {
-                if let Some(cursor) = &mut self.cursor {
+                if let Some(cursor) = &mut self.cursor
+                    && !cursor.returning
+                {
                     cursor.rotate_by(TileDirection::Clockwise);
                 }
             }
