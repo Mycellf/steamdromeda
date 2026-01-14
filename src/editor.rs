@@ -388,7 +388,7 @@ impl Editor {
                 Color::new(1.0, 1.0, 1.0, 1.0),
                 debug,
                 true,
-                Some(fluid_material),
+                None,
                 [(cursor_position, &cursor.tiles)].into_iter(),
             );
         }
