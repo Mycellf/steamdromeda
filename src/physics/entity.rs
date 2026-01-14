@@ -56,7 +56,7 @@ impl Entity {
     pub fn draw_group<'a>(
         tiles: &TileKindSet,
         tile_atlas: &Texture2D,
-        color: Color,
+        mut color: impl FnMut(&EntityTiles) -> Color,
         debug: bool,
         draw_elements: bool,
         fluid_shader: Option<&Material>,
@@ -77,7 +77,7 @@ impl Entity {
                     tile_atlas,
                     debug,
                     layer,
-                    color,
+                    color(entity),
                     draw_elements,
                     position,
                 );

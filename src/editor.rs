@@ -42,7 +42,6 @@ pub struct Editor {
 
 #[derive(Clone, Debug)]
 pub struct Cursor {
-    pub root_entity: Option<EntityKey>,
     pub entities: SlotMap<EntityKey, EntityTiles>,
     pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
@@ -228,7 +227,7 @@ impl Editor {
         let mut changes = SecondaryMap::default();
 
         for (key, entity) in &mut cursor.entities {
-            let new_key = if entity.connections.is_empty() || Some(key) == cursor.root_entity {
+            let new_key = if entity.connections.is_empty() {
                 self.root_entity
             } else {
                 self.entities.insert(EntityTiles::default())
@@ -241,10 +240,7 @@ impl Editor {
         }
 
         for (key, source_entity) in cursor.entities {
-            let key = changes[key];
-
-            let key = key;
-            let destination_entity = &mut self.entities[key];
+            let destination_entity = &mut self.entities[changes[key]];
 
             Self::merge_entities(tiles, target_position, source_entity, destination_entity);
         }
@@ -297,7 +293,6 @@ impl Editor {
         };
 
         let mut cursor = Cursor {
-            root_entity: None,
             entities: SlotMap::default(),
             offset: self.origin - self.mouse_position,
             original_position: (!copy).then_some(point![0, 0]),
@@ -398,9 +393,6 @@ impl Editor {
 
         for (key, entity) in entities {
             let new_key = cursor.entities.insert(entity);
-            if key == self.root_entity {
-                cursor.root_entity = Some(new_key);
-            }
 
             changes.insert(key, new_key);
         }
@@ -416,8 +408,8 @@ impl Editor {
         self.mouse_position = position;
 
         if input == MouseButton::Left && self.cursor.is_none() {
-            let mouse_index =
-                ((position - self.origin.coords) / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
+            let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
+                .map(|x| x.floor() as isize);
             let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
                 || macroquad::input::is_key_down(KeyCode::RightAlt);
 
@@ -541,10 +533,22 @@ impl Editor {
             }
         }
 
+        let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
+            .map(|x| x.floor() as isize);
+
         Entity::draw_group(
             tiles,
             tile_atlas,
-            Color::new(1.0, 1.0, 1.0, 1.0),
+            |entity| {
+                if (macroquad::input::is_key_down(KeyCode::LeftShift)
+                    || macroquad::input::is_key_down(KeyCode::RightShift))
+                    && entity.inner.offset_of(mouse_index).is_none()
+                {
+                    Color::new(0.5, 0.5, 0.5, 1.0)
+                } else {
+                    Color::new(1.0, 1.0, 1.0, 1.0)
+                }
+            },
             debug,
             true,
             Some(fluid_material),
@@ -565,7 +569,7 @@ impl Editor {
                 Entity::draw_group(
                     tiles,
                     tile_atlas,
-                    Color::new(0.0, 0.0, 0.0, 1.0),
+                    |_| Color::new(0.0, 0.0, 0.0, 1.0),
                     false,
                     false,
                     None,
@@ -579,7 +583,7 @@ impl Editor {
             Entity::draw_group(
                 tiles,
                 tile_atlas,
-                Color::new(1.0, 1.0, 1.0, 1.0),
+                |_| Color::new(1.0, 1.0, 1.0, 1.0),
                 debug,
                 true,
                 None,

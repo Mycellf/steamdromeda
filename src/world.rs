@@ -113,7 +113,7 @@ impl World {
         Entity::draw_group(
             &self.physics.tiles,
             &self.tile_atlas,
-            Color::new(1.0, 1.0, 1.0, 1.0),
+            |_| Color::new(1.0, 1.0, 1.0, 1.0),
             self.debug,
             true,
             Some(&self.fluid_material),
