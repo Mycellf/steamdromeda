@@ -468,6 +468,8 @@ impl Editor {
                 {
                     cursor.set_target_position(self.mouse_position, original_position);
                     cursor.returning = true;
+                } else {
+                    self.cursor = None;
                 }
             }
         }
