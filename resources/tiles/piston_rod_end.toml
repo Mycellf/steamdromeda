@@ -19,4 +19,4 @@ size = [1, 6]
 
 [[connections]]
 tile = [0, 0]
-right = "Generic"
+right = "Forced"

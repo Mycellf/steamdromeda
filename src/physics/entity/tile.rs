@@ -251,6 +251,7 @@ impl TileKind {
                     4.0,
                     match connection {
                         TileConnection::Generic => Color::new(0.0, 1.0, 0.0, 1.0),
+                        TileConnection::Forced => Color::new(0.5, 1.0, 0.5, 1.0),
                         TileConnection::Fluid => Color::new(0.0, 0.0, 1.0, 1.0),
                         TileConnection::AlternateFluid => Color::new(0.75, 0.75, 1.0, 1.0),
                         TileConnection::FanOutput => Color::new(1.0, 1.0, 1.0, 1.0),
@@ -294,6 +295,7 @@ impl TileConnectionSet {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 pub enum TileConnection {
     Generic,
+    Forced,
     Fluid,
     AlternateFluid,
     FanOutput,
