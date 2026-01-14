@@ -500,44 +500,6 @@ impl EntityTiles {
                     }
                 }
             }
-
-            if !debug || layer != 2 {
-                continue;
-            }
-
-            for (index, &connection) in &tile_kind.connections[*tile_direction].inner {
-                let position = tile_position
-                    + index.map(|x| x as Real * TILE_SIZE_PIXELS).coords
-                    + vector![4.0, 4.0];
-
-                for (direction, connection) in connection.into_iter() {
-                    let Some(connection) = connection else {
-                        continue;
-                    };
-
-                    let i = match connection {
-                        TileConnection::Fluid => 0,
-                        TileConnection::AlternateFluid => 1,
-                        _ => continue,
-                    };
-
-                    let Some(flow) = tile_data.fluids[i].flow else {
-                        continue;
-                    };
-
-                    let start = position + direction.offset::<Real>() * 3.0;
-                    let end = start + direction.offset::<Real>();
-
-                    macroquad::shapes::draw_line(
-                        start.x as f32,
-                        start.y as f32,
-                        end.x as f32,
-                        end.y as f32,
-                        4.0,
-                        Color::new(flow.0.get() as f32 / 5.0, 0.0, 0.0, 1.0),
-                    );
-                }
-            }
         }
     }
 
