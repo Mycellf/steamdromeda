@@ -239,30 +239,7 @@ impl Editor {
             let key = key;
             let destination_entity = &mut self.entities[key];
 
-            for IndexedTile {
-                tile: &(mut tile),
-                shape: &shape,
-                origin,
-            } in &source_entity.inner
-            {
-                if let Some(connection_key) = tile.connection {
-                    let mut connection = source_entity
-                        .connections
-                        .remove(connection_key)
-                        .expect("connection key of tile should be valid");
-
-                    connection.target_index += target_position.coords;
-
-                    tile.connection = Some(destination_entity.connections.insert(connection));
-                }
-
-                destination_entity
-                    .inner
-                    .insert_tile(origin + target_position.coords, tile, shape)
-                    .expect("the placement area should be valid");
-            }
-
-            destination_entity.update_flows(tiles);
+            Self::merge_entities(tiles, target_position, source_entity, destination_entity);
         }
 
         for mut key in cursor.entities.keys() {
@@ -271,6 +248,39 @@ impl Editor {
             }
             self.entities[key].update_connection_targets(&changes);
         }
+    }
+
+    /// source_entity should be deleted after merging
+    pub fn merge_entities(
+        tiles: &TileKindSet,
+        source_offset: TileIndex,
+        source_entity: &mut EntityTiles,
+        destination_entity: &mut EntityTiles,
+    ) {
+        for IndexedTile {
+            tile: &(mut tile),
+            shape: &shape,
+            origin,
+        } in &source_entity.inner
+        {
+            if let Some(connection_key) = tile.connection {
+                let mut connection = source_entity
+                    .connections
+                    .remove(connection_key)
+                    .expect("connection key of tile should be valid");
+
+                connection.target_index += source_offset.coords;
+
+                tile.connection = Some(destination_entity.connections.insert(connection));
+            }
+
+            destination_entity
+                .inner
+                .insert_tile(origin + source_offset.coords, tile, shape)
+                .expect("the placement area should be valid");
+        }
+
+        destination_entity.update_flows(tiles);
     }
 
     pub fn grab_tile(&mut self, tiles: &TileKindSet, index: TileIndex, copy: bool) {
@@ -368,8 +378,18 @@ impl Editor {
                 let modified_entity = &mut self.entities[key];
 
                 modified_entity.inner.shrink_to_fit();
-                if key != self.root_entity && modified_entity.inner.bounds().is_empty() {
-                    self.entities.remove(key);
+                if key != self.root_entity {
+                    if modified_entity.inner.bounds().is_empty() {
+                        self.entities.remove(key);
+                    } else if modified_entity.connections.is_empty() {
+                        let [source, destination] = self
+                            .entities
+                            .get_disjoint_mut([key, self.root_entity])
+                            .expect("both keys should be valid and key should not refer to the root entity");
+
+                        Self::merge_entities(tiles, point![0, 0], source, destination);
+                        self.entities.remove(key);
+                    }
                 } else {
                     modified_entity.update_flows(tiles);
                 }
