@@ -368,7 +368,7 @@ impl Editor {
                     tiles,
                     tile_atlas,
                     Color::new(0.0, 0.0, 0.0, 1.0),
-                    debug,
+                    false,
                     false,
                     None,
                     [(
