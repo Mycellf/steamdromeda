@@ -876,6 +876,8 @@ impl Editor {
 
         *core_entity = new_core_entity;
 
+        cursor.original_connections = Some(SecondaryMap::default());
+
         self.return_cursor();
     }
 
