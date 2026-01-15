@@ -334,10 +334,13 @@ impl Editor {
                 tile.connection = Some(destination_entity.connections.insert(connection));
             }
 
-            destination_entity
+            if destination_entity
                 .inner
                 .insert_tile(origin + source_offset.coords, tile, shape)
-                .expect("the placement area should be valid");
+                .is_err()
+            {
+                println!("Invalid connection! A tile has been deleted.");
+            }
         }
 
         destination_entity.update_flows(tiles);
