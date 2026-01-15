@@ -33,7 +33,7 @@ pub struct Editor {
     pub size: Vector2<usize>,
 
     pub mouse_position: Point2<Real>,
-    pub cursor: Option<Cursor>,
+    pub cursor: Cursor,
 
     pub core_entity: Option<EntityKey>,
     pub entities: SlotMap<EntityKey, EntityTiles>,
@@ -41,8 +41,21 @@ pub struct Editor {
     pub connected: SecondaryMap<EntityKey, ()>,
 }
 
+#[derive(Clone, Default, Debug)]
+pub enum Cursor {
+    #[default]
+    Empty,
+    Grabbing(GrabbingCursor),
+}
+
+impl Cursor {
+    pub fn take(&mut self) -> Self {
+        std::mem::take(self)
+    }
+}
+
 #[derive(Clone, Debug)]
-pub struct Cursor {
+pub struct GrabbingCursor {
     pub core_entity: Option<EntityKey>,
     pub entities: SlotMap<EntityKey, EntityTiles>,
     pub offset: Vector2<Real>,
@@ -55,7 +68,7 @@ pub struct Cursor {
     pub returning: bool,
 }
 
-impl Cursor {
+impl GrabbingCursor {
     pub fn set_target_position(
         &mut self,
         mouse_position: Point2<Real>,
@@ -112,7 +125,7 @@ impl Editor {
             size,
 
             mouse_position: point![0.0, 0.0],
-            cursor: None,
+            cursor: Cursor::Empty,
 
             core_entity: None,
             entities: SlotMap::default(),
@@ -125,7 +138,7 @@ impl Editor {
     }
 
     pub fn step(&mut self, tiles: &TileKindSet) {
-        if let Some(cursor) = &mut self.cursor
+        if let Cursor::Grabbing(cursor) = &mut self.cursor
             && cursor.target_position.is_some()
         {
             if cursor.offset.iter().all(|x| x.abs() < 0.5) {
@@ -135,18 +148,20 @@ impl Editor {
                     .offset
                     .apply(|x| *x = exp_decay(*x, 0.0, 50.0, UPDATE_DT));
             }
-        } else if let Some(cursor) = &self.cursor {
+        } else if let Cursor::Grabbing(cursor) = &self.cursor {
             let get_all = macroquad::input::is_key_down(KeyCode::LeftShift)
                 || macroquad::input::is_key_down(KeyCode::RightShift);
 
-            self.cursor
-                .as_mut()
-                .expect("cursor should be Some")
-                .target_connections = if self.is_cursor_valid() {
+            let target_connections = if self.is_cursor_valid() {
                 self.get_cursor_connections(tiles, &cursor, get_all)
             } else {
                 SecondaryMap::default()
             };
+
+            let Cursor::Grabbing(cursor) = &mut self.cursor else {
+                unreachable!("cursor should be Grabbing");
+            };
+            cursor.target_connections = target_connections;
         }
     }
 
@@ -273,7 +288,9 @@ impl Editor {
     }
 
     pub fn place_cursor(&mut self, tiles: &TileKindSet) {
-        let mut cursor = self.cursor.take().expect("cursor should be Some");
+        let Cursor::Grabbing(mut cursor) = self.cursor.take() else {
+            unreachable!("cursor should be Grabbing");
+        };
         let target_position = cursor
             .target_position
             .expect("cursor should have a target position");
@@ -383,7 +400,7 @@ impl Editor {
     }
 
     pub fn grab_tile(&mut self, tiles: &TileKindSet, index: TileIndex, copy: bool, grab_all: bool) {
-        if self.cursor.is_some() {
+        if !matches!(self.cursor, Cursor::Empty) {
             return;
         }
 
@@ -395,7 +412,7 @@ impl Editor {
             return;
         };
 
-        let mut cursor = Cursor {
+        let mut cursor = GrabbingCursor {
             core_entity: None,
             entities: SlotMap::default(),
             offset: self.origin - self.mouse_position,
@@ -539,7 +556,7 @@ impl Editor {
             Self::split_entity(&mut cursor.core_entity, &mut cursor.entities, tiles, key);
         }
 
-        self.cursor = Some(cursor);
+        self.cursor = Cursor::Grabbing(cursor);
 
         self.update_connected_entities();
     }
@@ -688,7 +705,7 @@ impl Editor {
     pub fn get_cursor_connections(
         &self,
         tiles: &TileKindSet,
-        cursor: &Cursor,
+        cursor: &GrabbingCursor,
         get_all: bool,
     ) -> SecondaryMap<EntityKey, Vec<EntityKey>> {
         let cursor_position = cursor.get_position(self.mouse_position);
@@ -842,7 +859,7 @@ impl Editor {
         &mut self,
         tiles: &TileKindSet,
     ) -> Option<(EntityKey, TileIndex)> {
-        let Some(cursor) = &mut self.cursor else {
+        let Cursor::Grabbing(cursor) = &mut self.cursor else {
             return None;
         };
 
@@ -865,7 +882,7 @@ impl Editor {
     }
 
     pub fn reset_cursor_keeping_core(&mut self, core_entity: EntityKey, core_index: TileIndex) {
-        let Some(cursor) = &mut self.cursor else {
+        let Cursor::Grabbing(cursor) = &mut self.cursor else {
             return;
         };
 
@@ -892,18 +909,18 @@ impl Editor {
     }
 
     pub fn return_cursor(&mut self) {
-        if let Some(cursor) = &mut self.cursor {
+        if let Cursor::Grabbing(cursor) = &mut self.cursor {
             cursor.undo_rotation_offset();
 
-            if let Some(cursor) = &self.cursor
+            if let Cursor::Grabbing(cursor) = &self.cursor
                 && let Some(original_position) = cursor.original_position
                 && self.is_cursor_valid_with_position(&cursor, original_position)
-                && let Some(cursor) = &mut self.cursor
+                && let Cursor::Grabbing(cursor) = &mut self.cursor
             {
                 cursor.set_target_position(self.mouse_position, original_position);
                 cursor.returning = true;
             } else {
-                self.cursor = None;
+                self.cursor = Cursor::Empty;
             }
         }
     }
@@ -959,7 +976,7 @@ impl Editor {
     pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
-        if input == MouseButton::Left && self.cursor.is_none() {
+        if input == MouseButton::Left && matches!(self.cursor, Cursor::Empty) {
             let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
                 .map(|x| x.floor() as isize);
             let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
@@ -974,17 +991,17 @@ impl Editor {
     pub fn mouse_up(&mut self, tiles: &TileKindSet, _input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
-        if let Some(cursor) = &self.cursor
+        if let Cursor::Grabbing(cursor) = &self.cursor
             && cursor.target_position.is_none()
         {
             if self.mouse_position.x - self.origin.x < -24.0 {
                 if let Some((core_entity, core_index)) = self.core_location_in_cursor(tiles) {
                     self.reset_cursor_keeping_core(core_entity, core_index);
                 } else {
-                    self.cursor = None;
+                    self.cursor = Cursor::Empty;
                 }
             } else if self.is_cursor_valid()
-                && let Some(cursor) = &mut self.cursor
+                && let Cursor::Grabbing(cursor) = &mut self.cursor
             {
                 cursor.set_target_position(
                     self.mouse_position,
@@ -999,14 +1016,14 @@ impl Editor {
     pub fn key_down(&mut self, input: KeyCode) {
         match input {
             KeyCode::Q => {
-                if let Some(cursor) = &mut self.cursor
+                if let Cursor::Grabbing(cursor) = &mut self.cursor
                     && !cursor.returning
                 {
                     cursor.rotate_counter_clockwise();
                 }
             }
             KeyCode::E => {
-                if let Some(cursor) = &mut self.cursor
+                if let Cursor::Grabbing(cursor) = &mut self.cursor
                     && !cursor.returning
                 {
                     cursor.rotate_by(TileDirection::Clockwise);
@@ -1017,7 +1034,7 @@ impl Editor {
     }
 
     pub fn is_cursor_valid(&self) -> bool {
-        if let Some(cursor) = &self.cursor {
+        if let Cursor::Grabbing(cursor) = &self.cursor {
             cursor.target_position.is_some()
                 || self.is_cursor_valid_with_position(
                     cursor,
@@ -1030,7 +1047,7 @@ impl Editor {
 
     pub fn is_cursor_valid_with_position(
         &self,
-        cursor: &Cursor,
+        cursor: &GrabbingCursor,
         cursor_position: TileIndex,
     ) -> bool {
         cursor
@@ -1085,7 +1102,7 @@ impl Editor {
         let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
             .map(|x| x.floor() as isize);
 
-        let connections = if let Some(cursor) = &self.cursor
+        let connections = if let Cursor::Grabbing(cursor) = &self.cursor
             && !cursor.returning
         {
             Some(
@@ -1132,7 +1149,7 @@ impl Editor {
                 .map(|(key, entity)| (self.origin, key, entity)),
         );
 
-        if let Some(cursor) = &self.cursor {
+        if let Cursor::Grabbing(cursor) = &self.cursor {
             let cursor_position = cursor.get_position(self.mouse_position);
 
             if self.is_cursor_valid() && !cursor.returning {
