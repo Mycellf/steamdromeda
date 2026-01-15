@@ -355,7 +355,7 @@ impl Editor {
         destination_entity.update_flows(tiles);
     }
 
-    pub fn grab_tile(&mut self, tiles: &TileKindSet, index: TileIndex, copy: bool) {
+    pub fn grab_tile(&mut self, tiles: &TileKindSet, index: TileIndex, copy: bool, grab_all: bool) {
         if self.cursor.is_some() {
             return;
         }
@@ -421,9 +421,19 @@ impl Editor {
                 let index = corner + offset.coords;
 
                 for (direction, connection) in connections.into_iter() {
-                    let Some(TileConnection::Forced) = connection else {
+                    let Some(connection) = connection else {
                         continue;
                     };
+
+                    if grab_all {
+                        if !connection.connects_tiles() {
+                            continue;
+                        }
+                    } else {
+                        if !matches!(connection, TileConnection::Forced) {
+                            continue;
+                        }
+                    }
 
                     stack.push((source_entity_key, index + direction.offset()));
                 }
@@ -445,8 +455,10 @@ impl Editor {
             if tile_kind.is_core() {
                 if !copy {
                     cursor.core_entity = Some(source_entity_key);
-                } else if destination_entity.inner.bounds().is_empty() {
-                    entities.remove(source_entity_key);
+                } else {
+                    if destination_entity.inner.bounds().is_empty() {
+                        entities.remove(source_entity_key);
+                    }
                     continue;
                 }
             }
@@ -479,7 +491,8 @@ impl Editor {
 
             changes.insert(key, new_key);
 
-            let new_entities = self.split_entity(tiles, key);
+            let new_entities =
+                Self::split_entity(&mut self.core_entity, &mut self.entities, tiles, key);
 
             if let Some(original_connections) = &mut cursor.original_connections {
                 original_connections.insert(new_key, new_entities);
@@ -495,16 +508,25 @@ impl Editor {
             self.core_entity = None;
         }
 
+        for (_, key) in changes {
+            Self::split_entity(&mut cursor.core_entity, &mut cursor.entities, tiles, key);
+        }
+
         self.cursor = Some(cursor);
     }
 
-    pub fn split_entity(&mut self, tiles: &TileKindSet, key: EntityKey) -> Vec<EntityKey> {
+    pub fn split_entity(
+        core_entity: &mut Option<EntityKey>,
+        entities: &mut SlotMap<EntityKey, EntityTiles>,
+        tiles: &TileKindSet,
+        key: EntityKey,
+    ) -> Vec<EntityKey> {
         let mut destinations = TileGrid::<Option<EntityKey>>::default();
         let mut destination_keys = vec![key];
 
         let mut first_key = Some(key);
 
-        let Some(entity) = self.entities.get(key) else {
+        let Some(entity) = entities.get(key) else {
             return Vec::new();
         };
 
@@ -515,7 +537,7 @@ impl Editor {
             .collect::<Vec<_>>();
 
         while let Some((index, source_info)) = stack.pop() {
-            let entity = &self.entities[key];
+            let entity = &entities[key];
 
             let Some(IndexedTile {
                 tile: _,
@@ -548,11 +570,15 @@ impl Editor {
             } else if let Some((_, source_key)) = source_info {
                 source_key
             } else {
-                let destination = self.entities.insert(EntityTiles::default());
+                let destination = entities.insert(EntityTiles::default());
                 destination_keys.push(destination);
 
                 destination
             };
+
+            if tile_kind.is_core() {
+                *core_entity = Some(destination);
+            }
 
             for (offset, connections) in &tile_kind.connections[shape.direction].inner {
                 let index = corner + offset.coords;
@@ -578,7 +604,7 @@ impl Editor {
                 continue;
             }
 
-            let entity = &mut self.entities[key];
+            let entity = &mut entities[key];
 
             let RemovedTile {
                 mut tile,
@@ -595,10 +621,10 @@ impl Editor {
                 None
             };
 
-            let mut destination = &mut self.entities[destination_key];
+            let mut destination = &mut entities[destination_key];
 
             if let Some(connection) = connection {
-                let target = &mut self.entities[connection.target_entity];
+                let target = &mut entities[connection.target_entity];
                 let target_connection = target
                     .inner
                     .get_tile(connection.target_index)
@@ -609,7 +635,7 @@ impl Editor {
 
                 target.connections[target_connection].target_entity = destination_key;
 
-                destination = &mut self.entities[destination_key];
+                destination = &mut entities[destination_key];
 
                 let connection = destination.connections.insert(connection);
                 tile.connection = Some(connection);
@@ -622,7 +648,7 @@ impl Editor {
         }
 
         for &key in &destination_keys {
-            let entity = &mut self.entities[key];
+            let entity = &mut entities[key];
             entity.update_flows(tiles);
         }
 
@@ -857,8 +883,10 @@ impl Editor {
                 .map(|x| x.floor() as isize);
             let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
                 || macroquad::input::is_key_down(KeyCode::RightAlt);
+            let grab_all = macroquad::input::is_key_down(KeyCode::LeftControl)
+                || macroquad::input::is_key_down(KeyCode::RightControl);
 
-            self.grab_tile(tiles, mouse_index, copy);
+            self.grab_tile(tiles, mouse_index, copy, grab_all);
         }
     }
 
