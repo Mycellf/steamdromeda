@@ -896,6 +896,30 @@ impl Editor {
         }
     }
 
+    pub fn get_connected_entities(&self) -> SecondaryMap<EntityKey, ()> {
+        let mut connected = SecondaryMap::default();
+
+        let Some(core_entity) = self.core_entity else {
+            return connected;
+        };
+
+        let mut stack = vec![core_entity];
+
+        while let Some(key) = stack.pop() {
+            if connected.contains_key(key) {
+                continue;
+            }
+
+            connected.insert(key, ());
+
+            for (_, connection) in &self.entities[key].connections {
+                stack.push(connection.target_entity);
+            }
+        }
+
+        connected
+    }
+
     pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
@@ -1040,25 +1064,30 @@ impl Editor {
             None
         };
 
+        let connected = self.get_connected_entities();
+
         Entity::draw_group(
             tiles,
             tile_atlas,
             |key, entity| {
-                if let Some(connections) = &connections {
-                    if connections.is_empty() || connections.contains_key(key) {
-                        Color::new(1.0, 1.0, 1.0, 1.0)
-                    } else {
-                        Color::new(0.5, 0.5, 0.5, 1.0)
-                    }
+                let bright = if let Some(connections) = &connections {
+                    connections.is_empty() || connections.contains_key(key)
+                } else if macroquad::input::is_key_down(KeyCode::LeftShift)
+                    || macroquad::input::is_key_down(KeyCode::RightShift)
+                {
+                    entity.inner.offset_of(mouse_index).is_some()
                 } else {
-                    if (macroquad::input::is_key_down(KeyCode::LeftShift)
-                        || macroquad::input::is_key_down(KeyCode::RightShift))
-                        && entity.inner.offset_of(mouse_index).is_none()
-                    {
-                        Color::new(0.5, 0.5, 0.5, 1.0)
-                    } else {
-                        Color::new(1.0, 1.0, 1.0, 1.0)
+                    if !(connected.is_empty() || connected.contains_key(key)) {
+                        return Color::new(0.75, 0.75, 0.75, 1.0);
                     }
+
+                    true
+                };
+
+                if bright {
+                    Color::new(1.0, 1.0, 1.0, 1.0)
+                } else {
+                    Color::new(0.5, 0.5, 0.5, 1.0)
                 }
             },
             debug,
