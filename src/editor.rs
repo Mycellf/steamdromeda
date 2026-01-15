@@ -605,8 +605,6 @@ impl Editor {
     }
 
     /// Assumes that the cursor is valid
-    ///
-    /// TODO: get_all doesn't make sure all requested connections are valid
     pub fn get_cursor_connections(
         &self,
         tiles: &TileKindSet,
@@ -664,6 +662,37 @@ impl Editor {
                         }
                     }
                 }
+            }
+        }
+
+        if !get_all {
+            return connections;
+        }
+
+        let mut scratch_space = SecondaryMap::default();
+
+        for (_, targets) in &mut connections {
+            let mut i = 0;
+
+            while i < targets.len() {
+                let reference = &self.entities[targets[i]].connections;
+
+                scratch_space.clear();
+                for (_, connection) in reference {
+                    scratch_space.insert(connection.target_entity, ());
+                }
+
+                let mut j = i + 1;
+
+                while j < targets.len() {
+                    if scratch_space.contains_key(targets[j]) {
+                        targets.remove(j);
+                    } else {
+                        j += 1;
+                    }
+                }
+
+                i += 1;
             }
         }
 
