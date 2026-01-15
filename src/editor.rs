@@ -7,6 +7,7 @@ use macroquad::{
 use miscellaneous_grids::{
     TileIndex,
     multi_tile_grid::{IndexedTile, RemovedTile, TileShape},
+    tile_grid::TileGrid,
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
@@ -242,7 +243,11 @@ impl Editor {
             self.cursor
                 .as_mut()
                 .expect("cursor should be Some")
-                .target_connections = self.get_cursor_connections(tiles, &cursor, get_all);
+                .target_connections = if self.is_cursor_valid() {
+                self.get_cursor_connections(tiles, &cursor, get_all)
+            } else {
+                SecondaryMap::default()
+            };
         }
     }
 
@@ -443,8 +448,6 @@ impl Editor {
                     if modified_entity.inner.bounds().is_empty() {
                         self.entities.remove(key);
                     }
-                } else {
-                    modified_entity.update_flows(tiles);
                 }
             }
         }
@@ -456,8 +459,10 @@ impl Editor {
 
             changes.insert(key, new_key);
 
+            let new_entities = self.split_entity(tiles, key);
+
             if let Some(original_connections) = &mut cursor.original_connections {
-                original_connections.insert(new_key, vec![key]);
+                original_connections.insert(new_key, new_entities);
             }
         }
 
@@ -466,6 +471,137 @@ impl Editor {
         }
 
         self.cursor = Some(cursor);
+    }
+
+    pub fn split_entity(&mut self, tiles: &TileKindSet, key: EntityKey) -> Vec<EntityKey> {
+        let mut destinations = TileGrid::<Option<EntityKey>>::default();
+        let mut destination_keys = vec![key];
+
+        let mut first_key = Some(key);
+
+        let Some(entity) = self.entities.get(key) else {
+            return Vec::new();
+        };
+
+        let mut stack = entity
+            .inner
+            .iter()
+            .map(|IndexedTile { origin, .. }| (origin, None))
+            .collect::<Vec<_>>();
+
+        while let Some((index, source_info)) = stack.pop() {
+            let entity = &self.entities[key];
+
+            let Some(IndexedTile {
+                tile: _,
+                shape: &shape,
+                origin,
+            }) = entity.inner.get_tile(index)
+            else {
+                continue;
+            };
+
+            if destinations[origin].is_some() {
+                continue;
+            }
+
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+            let corner = origin + shape.shape_kind.offset();
+
+            let source_info: Option<(TileDirection, EntityKey)> = source_info;
+
+            if let Some((source_direction, _)) = source_info
+                && entity
+                    .get_tile_connection(tiles, source_direction.flip(), index)
+                    .is_none_or(|connection| !connection.connects_tiles())
+            {
+                continue;
+            }
+
+            let destination = if let Some(first_key) = first_key.take() {
+                first_key
+            } else if let Some((_, source_key)) = source_info {
+                source_key
+            } else {
+                let destination = self.entities.insert(EntityTiles::default());
+                destination_keys.push(destination);
+
+                destination
+            };
+
+            for (offset, connections) in &tile_kind.connections[shape.direction].inner {
+                let index = corner + offset.coords;
+
+                for (direction, connection) in connections.into_iter() {
+                    let Some(connection) = connection else {
+                        continue;
+                    };
+
+                    if connection.connects_tiles() {
+                        stack.push((index + direction.offset(), Some((direction, destination))));
+                    }
+                }
+            }
+
+            destinations[origin] = Some(destination);
+        }
+
+        for (index, destination) in destinations {
+            let destination_key = destination.unwrap();
+
+            if destination_key == key {
+                continue;
+            }
+
+            let entity = &mut self.entities[key];
+
+            let RemovedTile {
+                mut tile,
+                shape,
+                origin,
+            } = entity
+                .inner
+                .remove_tile(index)
+                .expect("tile should be present");
+
+            let connection = if let Some(connection) = tile.connection {
+                entity.connections.remove(connection)
+            } else {
+                None
+            };
+
+            let mut destination = &mut self.entities[destination_key];
+
+            if let Some(connection) = connection {
+                let target = &mut self.entities[connection.target_entity];
+                let target_connection = target
+                    .inner
+                    .get_tile(connection.target_index)
+                    .expect("target tile should be present")
+                    .tile
+                    .connection
+                    .expect("target tile should have a connection");
+
+                target.connections[target_connection].target_entity = destination_key;
+
+                destination = &mut self.entities[destination_key];
+
+                let connection = destination.connections.insert(connection);
+                tile.connection = Some(connection);
+            }
+
+            destination
+                .inner
+                .insert_tile(origin, tile, shape)
+                .expect("tiles should not overlap");
+        }
+
+        for &key in &destination_keys {
+            let entity = &mut self.entities[key];
+            entity.update_flows(tiles);
+        }
+
+        destination_keys
     }
 
     /// Assumes that the cursor is valid

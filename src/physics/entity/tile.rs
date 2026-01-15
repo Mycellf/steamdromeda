@@ -303,6 +303,20 @@ pub enum TileConnection {
     RocketOutput,
 }
 
+impl TileConnection {
+    pub fn connects_tiles(self) -> bool {
+        match self {
+            TileConnection::Generic
+            | TileConnection::Forced
+            | TileConnection::Fluid
+            | TileConnection::AlternateFluid => true,
+            TileConnection::FanOutput
+            | TileConnection::JetOutput
+            | TileConnection::RocketOutput => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct TileElement {
     pub position: Point2<Real>,
