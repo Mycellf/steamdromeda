@@ -11,7 +11,7 @@ use miscellaneous_grids::{
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
-use slotmap::{Key, SecondaryMap, SlotMap};
+use slotmap::{SecondaryMap, SlotMap};
 
 use crate::{
     UPDATE_DT,
@@ -35,12 +35,13 @@ pub struct Editor {
     pub mouse_position: Point2<Real>,
     pub cursor: Option<Cursor>,
 
-    pub core_entity: EntityKey,
+    pub core_entity: Option<EntityKey>,
     pub entities: SlotMap<EntityKey, EntityTiles>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Cursor {
+    pub core_entity: Option<EntityKey>,
     pub entities: SlotMap<EntityKey, EntityTiles>,
     pub offset: Vector2<Real>,
     pub original_position: Option<TileIndex>,
@@ -111,7 +112,7 @@ impl Editor {
             mouse_position: point![0.0, 0.0],
             cursor: None,
 
-            core_entity: EntityKey::null(),
+            core_entity: None,
             entities: SlotMap::default(),
         };
         new.add_test_tiles(tiles);
@@ -175,7 +176,7 @@ impl Editor {
 
         core_entity.update_flows(tiles);
 
-        self.core_entity = self.entities.insert(core_entity);
+        self.core_entity = Some(self.entities.insert(core_entity));
 
         let mut new_entity_1 = EntityTiles::default();
 
@@ -280,6 +281,10 @@ impl Editor {
                     .expect("source entity should be present");
                 let destination_entity = &mut self.entities[destination];
 
+                if Some(connection) == self.core_entity {
+                    self.core_entity = Some(destination);
+                }
+
                 Self::merge_entities(tiles, point![0, 0], source_entity, destination_entity);
             }
         }
@@ -305,6 +310,10 @@ impl Editor {
 
         for (key, source_entity) in cursor.entities {
             let destination_entity = &mut self.entities[cursor_changes[key]];
+
+            if Some(key) == cursor.core_entity {
+                self.core_entity = Some(cursor_changes[key]);
+            }
 
             Self::merge_entities(tiles, target_position, source_entity, destination_entity);
         }
@@ -360,6 +369,7 @@ impl Editor {
         };
 
         let mut cursor = Cursor {
+            core_entity: None,
             entities: SlotMap::default(),
             offset: self.origin - self.mouse_position,
             original_position: (!copy).then_some(point![0, 0]),
@@ -432,16 +442,19 @@ impl Editor {
 
             tile.clear_flows();
 
-            if copy && tile_kind.is_core() {
-                if destination_entity.inner.bounds().is_empty() {
+            if tile_kind.is_core() {
+                if !copy {
+                    cursor.core_entity = Some(source_entity_key);
+                } else if destination_entity.inner.bounds().is_empty() {
                     entities.remove(source_entity_key);
+                    continue;
                 }
-            } else {
-                destination_entity
-                    .inner
-                    .insert_tile(origin, tile, shape)
-                    .expect("Tile should be valid as it was moved to the same place it was");
             }
+
+            destination_entity
+                .inner
+                .insert_tile(origin, tile, shape)
+                .expect("Tile should be valid as it was moved to the same place it was");
         }
 
         if entities.is_empty() {
@@ -475,6 +488,11 @@ impl Editor {
 
         for (_, entity) in &mut cursor.entities {
             entity.update_connection_targets(&changes);
+        }
+
+        if let Some(core_entity) = cursor.core_entity {
+            cursor.core_entity = Some(changes[core_entity]);
+            self.core_entity = None;
         }
 
         self.cursor = Some(cursor);
@@ -771,16 +789,18 @@ impl Editor {
             return None;
         };
 
-        for (key, entity) in &cursor.entities {
-            for IndexedTile {
-                tile: _,
-                shape,
-                origin,
-            } in &entity.inner
-            {
-                if tiles.kinds[shape.tile_kind].is_core() {
-                    return Some((key, origin));
-                }
+        let Some(core_entity) = cursor.core_entity else {
+            return None;
+        };
+
+        for IndexedTile {
+            tile: _,
+            shape,
+            origin,
+        } in &cursor.entities[core_entity].inner
+        {
+            if tiles.kinds[shape.tile_kind].is_core() {
+                return Some((core_entity, origin));
             }
         }
 
