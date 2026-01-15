@@ -432,10 +432,20 @@ impl Editor {
 
             tile.clear_flows();
 
-            destination_entity
-                .inner
-                .insert_tile(origin, tile, shape)
-                .expect("Tile should be valid as it was moved to the same place it was");
+            if copy && tile_kind.is_core() {
+                if destination_entity.inner.bounds().is_empty() {
+                    entities.remove(source_entity_key);
+                }
+            } else {
+                destination_entity
+                    .inner
+                    .insert_tile(origin, tile, shape)
+                    .expect("Tile should be valid as it was moved to the same place it was");
+            }
+        }
+
+        if entities.is_empty() {
+            return;
         }
 
         if !copy {
@@ -753,6 +763,72 @@ impl Editor {
         ]
     }
 
+    pub fn core_location_in_cursor(
+        &mut self,
+        tiles: &TileKindSet,
+    ) -> Option<(EntityKey, TileIndex)> {
+        let Some(cursor) = &mut self.cursor else {
+            return None;
+        };
+
+        for (key, entity) in &cursor.entities {
+            for IndexedTile {
+                tile: _,
+                shape,
+                origin,
+            } in &entity.inner
+            {
+                if tiles.kinds[shape.tile_kind].is_core() {
+                    return Some((key, origin));
+                }
+            }
+        }
+
+        None
+    }
+
+    pub fn reset_cursor_keeping_core(&mut self, core_entity: EntityKey, core_index: TileIndex) {
+        let Some(cursor) = &mut self.cursor else {
+            return;
+        };
+
+        cursor.entities.retain(|key, _| key == core_entity);
+
+        let core_entity = &mut cursor.entities[core_entity];
+
+        let core_tile = core_entity
+            .inner
+            .remove_tile(core_index)
+            .expect("core tile should be present at the specified index");
+
+        let mut new_core_entity = EntityTiles::default();
+        new_core_entity
+            .inner
+            .insert_tile(core_tile.origin, core_tile.tile, core_tile.shape)
+            .expect("overlap should not be possible within an empty tile grid");
+
+        *core_entity = new_core_entity;
+
+        self.return_cursor();
+    }
+
+    pub fn return_cursor(&mut self) {
+        if let Some(cursor) = &mut self.cursor {
+            cursor.undo_rotation_offset();
+
+            if let Some(cursor) = &self.cursor
+                && let Some(original_position) = cursor.original_position
+                && self.is_cursor_valid_with_position(&cursor, original_position)
+                && let Some(cursor) = &mut self.cursor
+            {
+                cursor.set_target_position(self.mouse_position, original_position);
+                cursor.returning = true;
+            } else {
+                self.cursor = None;
+            }
+        }
+    }
+
     pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
@@ -766,14 +842,18 @@ impl Editor {
         }
     }
 
-    pub fn mouse_up(&mut self, _tiles: &TileKindSet, _input: MouseButton, position: Point2<Real>) {
+    pub fn mouse_up(&mut self, tiles: &TileKindSet, _input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
         if let Some(cursor) = &self.cursor
             && cursor.target_position.is_none()
         {
             if self.mouse_position.x - self.origin.x < -24.0 {
-                self.cursor = None;
+                if let Some((core_entity, core_index)) = self.core_location_in_cursor(tiles) {
+                    self.reset_cursor_keeping_core(core_entity, core_index);
+                } else {
+                    self.cursor = None;
+                }
             } else if self.is_cursor_valid()
                 && let Some(cursor) = &mut self.cursor
             {
@@ -781,19 +861,8 @@ impl Editor {
                     self.mouse_position,
                     cursor.get_potential_tile_position(self.mouse_position),
                 );
-            } else if let Some(cursor) = &mut self.cursor {
-                cursor.undo_rotation_offset();
-
-                if let Some(cursor) = &self.cursor
-                    && let Some(original_position) = cursor.original_position
-                    && self.is_cursor_valid_with_position(&cursor, original_position)
-                    && let Some(cursor) = &mut self.cursor
-                {
-                    cursor.set_target_position(self.mouse_position, original_position);
-                    cursor.returning = true;
-                } else {
-                    self.cursor = None;
-                }
+            } else {
+                self.return_cursor();
             }
         }
     }

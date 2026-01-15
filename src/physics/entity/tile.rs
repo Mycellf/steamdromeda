@@ -108,6 +108,12 @@ impl TileKind {
         }
     }
 
+    pub fn is_core(&self) -> bool {
+        self.functions
+            .iter()
+            .any(|kind| matches!(kind, TileFunctionKind::Core))
+    }
+
     pub fn draw(
         &self,
         tile_atlas: &Texture2D,
