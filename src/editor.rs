@@ -659,11 +659,29 @@ impl Editor {
             }
         }
 
+        let mut scratch_space = SecondaryMap::default();
+
+        for source in connections.keys().collect::<Vec<_>>() {
+            let reference = &cursor.entities[source].connections;
+
+            scratch_space.clear();
+
+            for (_, connection) in reference {
+                for &connection in connections
+                    .get(connection.target_entity)
+                    .into_iter()
+                    .flatten()
+                {
+                    scratch_space.insert(connection, ());
+                }
+            }
+
+            connections[source].retain(|&key| !scratch_space.contains_key(key));
+        }
+
         if !get_all {
             return connections;
         }
-
-        let mut scratch_space = SecondaryMap::default();
 
         for (_, targets) in &mut connections {
             let mut i = 0;
