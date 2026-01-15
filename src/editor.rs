@@ -37,7 +37,6 @@ pub struct Editor {
 
     pub add_tile: bool,
 
-    pub root_entity: EntityKey,
     pub entities: SlotMap<EntityKey, EntityTiles>,
 }
 
@@ -106,9 +105,6 @@ impl Cursor {
 
 impl Editor {
     pub fn new(origin: Point2<Real>, size: Vector2<usize>) -> Self {
-        let mut entities = SlotMap::default();
-        let root_entity = entities.insert(EntityTiles::default());
-
         Self {
             origin,
             size,
@@ -118,8 +114,7 @@ impl Editor {
 
             add_tile: true,
 
-            root_entity,
-            entities,
+            entities: SlotMap::default(),
         }
     }
 
@@ -127,7 +122,7 @@ impl Editor {
         if self.add_tile {
             self.add_tile = false;
 
-            let root_entity = &mut self.entities[self.root_entity];
+            let mut root_entity = EntityTiles::default();
 
             for (position, name) in [
                 (point![0, 0], "hull"),
@@ -155,6 +150,8 @@ impl Editor {
             }
 
             root_entity.update_flows(tiles);
+
+            self.entities.insert(root_entity);
 
             let mut new_entity_1 = EntityTiles::default();
 
@@ -444,10 +441,8 @@ impl Editor {
                 let modified_entity = &mut self.entities[key];
 
                 modified_entity.inner.shrink_to_fit();
-                if key != self.root_entity {
-                    if modified_entity.inner.bounds().is_empty() {
-                        self.entities.remove(key);
-                    }
+                if modified_entity.inner.bounds().is_empty() {
+                    self.entities.remove(key);
                 }
             }
         }
