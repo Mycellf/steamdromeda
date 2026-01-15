@@ -517,7 +517,7 @@ impl EntityTiles {
                                 corner.y as f32,
                                 size.x as f32,
                                 size.y as f32,
-                                kind.color(),
+                                mul_colors(kind.color(), color),
                             );
                         }
                     }
