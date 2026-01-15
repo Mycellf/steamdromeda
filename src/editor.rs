@@ -11,7 +11,7 @@ use miscellaneous_grids::{
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
-use slotmap::{SecondaryMap, SlotMap};
+use slotmap::{Key, SecondaryMap, SlotMap};
 
 use crate::{
     UPDATE_DT,
@@ -35,8 +35,7 @@ pub struct Editor {
     pub mouse_position: Point2<Real>,
     pub cursor: Option<Cursor>,
 
-    pub add_tile: bool,
-
+    pub core_entity: EntityKey,
     pub entities: SlotMap<EntityKey, EntityTiles>,
 }
 
@@ -104,125 +103,23 @@ impl Cursor {
 }
 
 impl Editor {
-    pub fn new(origin: Point2<Real>, size: Vector2<usize>) -> Self {
-        Self {
+    pub fn new(tiles: &TileKindSet, origin: Point2<Real>, size: Vector2<usize>) -> Self {
+        let mut new = Self {
             origin,
             size,
 
             mouse_position: point![0.0, 0.0],
             cursor: None,
 
-            add_tile: true,
-
+            core_entity: EntityKey::null(),
             entities: SlotMap::default(),
-        }
+        };
+        new.add_test_tiles(tiles);
+
+        new
     }
 
     pub fn step(&mut self, tiles: &TileKindSet) {
-        if self.add_tile {
-            self.add_tile = false;
-
-            let mut root_entity = EntityTiles::default();
-
-            for (position, name) in [
-                (point![0, 0], "hull"),
-                (point![0, 1], "big_fan"),
-                (point![0, 2], "small_fan"),
-                (point![0, 3], "big_hull"),
-                (point![0, 4], "tank"),
-                (point![1, 6], "cross_pipe"),
-                (point![0, 7], "passover_pipe"),
-                (point![1, 7], "tee_pipe"),
-                (point![0, 8], "straight_pipe"),
-                (point![0, 6], "corner_pipe"),
-                (point![1, 8], "core"),
-            ] {
-                root_entity
-                    .inner
-                    .insert_tile(
-                        position,
-                        EntityTileData::new(TileMaterial::Copper),
-                        tiles
-                            .get_tile_shape(tiles.names[name], TileDirection::Default)
-                            .unwrap(),
-                    )
-                    .expect("tiles shouldn't overlap");
-            }
-
-            root_entity.update_flows(tiles);
-
-            self.entities.insert(root_entity);
-
-            let mut new_entity_1 = EntityTiles::default();
-
-            for (position, name) in [
-                (point![2, 8], "piston_rod_end"),
-                (point![3, 8], "piston_rod"),
-                (point![4, 8], "piston_rod_attachment"),
-                (point![5, 8], "hull"),
-            ] {
-                new_entity_1
-                    .inner
-                    .insert_tile(
-                        position,
-                        EntityTileData::new(TileMaterial::Brass),
-                        tiles
-                            .get_tile_shape(tiles.names[name], TileDirection::Default)
-                            .unwrap(),
-                    )
-                    .expect("tiles shouldn't overlap");
-            }
-
-            new_entity_1.update_flows(tiles);
-
-            let mut new_entity_2 = EntityTiles::default();
-
-            for (position, name) in [(point![4, 8], "piston_ferring")] {
-                new_entity_2
-                    .inner
-                    .insert_tile(
-                        position,
-                        EntityTileData::new(TileMaterial::Copper),
-                        tiles
-                            .get_tile_shape(tiles.names[name], TileDirection::Default)
-                            .unwrap(),
-                    )
-                    .expect("tiles shouldn't overlap");
-            }
-
-            new_entity_2.update_flows(tiles);
-
-            let new_entity_2 = self.entities.insert(new_entity_2);
-
-            let target_index = point![4, 8];
-
-            let connection = new_entity_1.connections.insert(EntityConnection {
-                target_entity: new_entity_2,
-                target_index,
-            });
-            new_entity_1
-                .inner
-                .get_tile_mut(target_index)
-                .unwrap()
-                .tile
-                .connection = Some(connection);
-
-            let new_entity_1 = self.entities.insert(new_entity_1);
-
-            let new_entity_2 = &mut self.entities[new_entity_2];
-
-            let connection = new_entity_2.connections.insert(EntityConnection {
-                target_entity: new_entity_1,
-                target_index,
-            });
-            new_entity_2
-                .inner
-                .get_tile_mut(target_index)
-                .unwrap()
-                .tile
-                .connection = Some(connection);
-        }
-
         if let Some(cursor) = &mut self.cursor
             && cursor.target_position.is_some()
         {
@@ -246,6 +143,108 @@ impl Editor {
                 SecondaryMap::default()
             };
         }
+    }
+
+    pub fn add_test_tiles(&mut self, tiles: &TileKindSet) {
+        let mut core_entity = EntityTiles::default();
+
+        for (position, name) in [
+            (point![0, 0], "hull"),
+            (point![0, 1], "big_fan"),
+            (point![0, 2], "small_fan"),
+            (point![0, 3], "big_hull"),
+            (point![0, 4], "tank"),
+            (point![1, 6], "cross_pipe"),
+            (point![0, 7], "passover_pipe"),
+            (point![1, 7], "tee_pipe"),
+            (point![0, 8], "straight_pipe"),
+            (point![0, 6], "corner_pipe"),
+            (point![1, 8], "core"),
+        ] {
+            core_entity
+                .inner
+                .insert_tile(
+                    position,
+                    EntityTileData::new(TileMaterial::Copper),
+                    tiles
+                        .get_tile_shape(tiles.names[name], TileDirection::Default)
+                        .unwrap(),
+                )
+                .expect("tiles shouldn't overlap");
+        }
+
+        core_entity.update_flows(tiles);
+
+        self.core_entity = self.entities.insert(core_entity);
+
+        let mut new_entity_1 = EntityTiles::default();
+
+        for (position, name) in [
+            (point![2, 8], "piston_rod_end"),
+            (point![3, 8], "piston_rod"),
+            (point![4, 8], "piston_rod_attachment"),
+            (point![5, 8], "hull"),
+        ] {
+            new_entity_1
+                .inner
+                .insert_tile(
+                    position,
+                    EntityTileData::new(TileMaterial::Brass),
+                    tiles
+                        .get_tile_shape(tiles.names[name], TileDirection::Default)
+                        .unwrap(),
+                )
+                .expect("tiles shouldn't overlap");
+        }
+
+        new_entity_1.update_flows(tiles);
+
+        let mut new_entity_2 = EntityTiles::default();
+
+        for (position, name) in [(point![4, 8], "piston_ferring")] {
+            new_entity_2
+                .inner
+                .insert_tile(
+                    position,
+                    EntityTileData::new(TileMaterial::Copper),
+                    tiles
+                        .get_tile_shape(tiles.names[name], TileDirection::Default)
+                        .unwrap(),
+                )
+                .expect("tiles shouldn't overlap");
+        }
+
+        new_entity_2.update_flows(tiles);
+
+        let new_entity_2 = self.entities.insert(new_entity_2);
+
+        let target_index = point![4, 8];
+
+        let connection = new_entity_1.connections.insert(EntityConnection {
+            target_entity: new_entity_2,
+            target_index,
+        });
+        new_entity_1
+            .inner
+            .get_tile_mut(target_index)
+            .unwrap()
+            .tile
+            .connection = Some(connection);
+
+        let new_entity_1 = self.entities.insert(new_entity_1);
+
+        let new_entity_2 = &mut self.entities[new_entity_2];
+
+        let connection = new_entity_2.connections.insert(EntityConnection {
+            target_entity: new_entity_1,
+            target_index,
+        });
+        new_entity_2
+            .inner
+            .get_tile_mut(target_index)
+            .unwrap()
+            .tile
+            .connection = Some(connection);
     }
 
     pub fn place_cursor(&mut self, tiles: &TileKindSet) {

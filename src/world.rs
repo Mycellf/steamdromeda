@@ -60,12 +60,14 @@ impl World {
         let tile_atlas = Texture2D::from_file_with_format(TILE_ATLAS, None);
         tile_atlas.set_filter(FilterMode::Nearest);
 
+        let editor = Editor::new(&physics.tiles, point![0.0, 0.0], vector![9, 9]);
+
         Some(Self {
             camera: Camera::default(),
             physics,
             tile_atlas,
 
-            editor: Editor::new(point![0.0, 0.0], vector![9, 9]),
+            editor,
 
             paused: false,
             debug: false,
