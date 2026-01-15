@@ -6,7 +6,7 @@ layer = 0
 
 texture.origin = [136, 0]
 
-materials = ["Brass", "Electrum", "ElectrumTransition"]
+materials = ["Copper", "Brass", "Electrum", "ElectrumCopperTransition", "ElectrumBrassTransition"]
 mass = 0.5
 
 [[collider]]

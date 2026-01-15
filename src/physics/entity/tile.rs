@@ -463,7 +463,7 @@ impl EntityTileShape {
 }
 
 #[derive(Clone, Copy, Default, Debug)]
-pub struct TileMaterialSet<T>(pub [T; 5]);
+pub struct TileMaterialSet<T>(pub [T; 6]);
 
 impl<T> Index<TileMaterial> for TileMaterialSet<T> {
     type Output = T;
@@ -491,30 +491,73 @@ pub enum TileMaterial {
     /// The least abundant material, parts made with it can be placed on kinetic components and
     /// transfer flux to any other parts they touch.
     Electrum,
-    /// Used in place of bronze in some cases to indicate that a part can transfer flux in some
-    /// cases but not all.
-    ElectrumTransition,
     /// The second most abundant material, parts made with it cannot be placed on kinetic
     /// components and are much heavier but also retain heat far better. (other materials have a
     /// strong dropoff in stored heat as they get warmer)
     ///
     /// Steel components can also reach higher temperatures before they stop working.
     Steel,
+    /// Used in place of brass in some cases to indicate that a part can transfer flux in some
+    /// cases but not by physics contact.
+    ElectrumCopperTransition,
+    /// Used in place of brass in some cases to indicate that a part can transfer flux in some
+    /// cases but not by physics contact.
+    ElectrumBrassTransition,
 }
 
 impl TileMaterial {
     pub fn transfers_flux(self) -> bool {
         matches!(
             self,
-            TileMaterial::Electrum | TileMaterial::ElectrumTransition,
+            TileMaterial::Electrum | TileMaterial::ElectrumBrassTransition,
         )
     }
 
     pub fn can_be_moved(self) -> bool {
         matches!(
             self,
-            TileMaterial::Electrum | TileMaterial::ElectrumTransition | TileMaterial::Brass,
+            TileMaterial::Electrum | TileMaterial::ElectrumBrassTransition | TileMaterial::Brass,
         )
+    }
+
+    pub fn matches(self, rhs: TileMaterial) -> bool {
+        match self {
+            TileMaterial::Copper | TileMaterial::ElectrumCopperTransition => matches!(
+                rhs,
+                TileMaterial::Copper | TileMaterial::ElectrumCopperTransition,
+            ),
+            TileMaterial::Brass | TileMaterial::ElectrumBrassTransition => matches!(
+                rhs,
+                TileMaterial::Brass | TileMaterial::ElectrumBrassTransition,
+            ),
+            TileMaterial::Electrum => matches!(rhs, TileMaterial::Electrum),
+            TileMaterial::Steel => matches!(rhs, TileMaterial::Steel),
+        }
+    }
+
+    pub fn convert_to(self, target: TileMaterial) -> Self {
+        match target {
+            TileMaterial::Copper | TileMaterial::ElectrumCopperTransition => match self {
+                TileMaterial::Copper
+                | TileMaterial::Brass
+                | TileMaterial::Electrum
+                | TileMaterial::Steel => TileMaterial::Copper,
+                TileMaterial::ElectrumCopperTransition | TileMaterial::ElectrumBrassTransition => {
+                    TileMaterial::ElectrumCopperTransition
+                }
+            },
+            TileMaterial::Brass | TileMaterial::ElectrumBrassTransition => match self {
+                TileMaterial::Copper
+                | TileMaterial::Brass
+                | TileMaterial::Electrum
+                | TileMaterial::Steel => TileMaterial::Brass,
+                TileMaterial::ElectrumCopperTransition | TileMaterial::ElectrumBrassTransition => {
+                    TileMaterial::ElectrumBrassTransition
+                }
+            },
+            TileMaterial::Electrum => TileMaterial::Electrum,
+            TileMaterial::Steel => TileMaterial::Steel,
+        }
     }
 }
 

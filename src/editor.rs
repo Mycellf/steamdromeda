@@ -6,7 +6,7 @@ use macroquad::{
 };
 use miscellaneous_grids::{
     TileIndex,
-    multi_tile_grid::{IndexedTile, RemovedTile, TileShape},
+    multi_tile_grid::{IndexedTile, IndexedTileMut, RemovedTile, TileShape},
     tile_grid::TileGrid,
     tile_rect::TileRect,
 };
@@ -37,6 +37,8 @@ pub struct Editor {
 
     pub core_entity: Option<EntityKey>,
     pub entities: SlotMap<EntityKey, EntityTiles>,
+
+    pub connected: SecondaryMap<EntityKey, ()>,
 }
 
 #[derive(Clone, Debug)]
@@ -114,6 +116,8 @@ impl Editor {
 
             core_entity: None,
             entities: SlotMap::default(),
+
+            connected: SecondaryMap::default(),
         };
         new.add_test_tiles(tiles);
 
@@ -203,7 +207,6 @@ impl Editor {
             (point![2, 8], "piston_rod_end"),
             (point![3, 8], "piston_rod"),
             (point![4, 8], "piston_rod_attachment"),
-            (point![5, 8], "hull"),
         ] {
             new_entity_1
                 .inner
@@ -265,6 +268,8 @@ impl Editor {
             .unwrap()
             .tile
             .connection = Some(connection);
+
+        self.update_connected_entities();
     }
 
     pub fn place_cursor(&mut self, tiles: &TileKindSet) {
@@ -336,6 +341,9 @@ impl Editor {
 
             Self::merge_entities(tiles, target_position, source_entity, destination_entity);
         }
+
+        self.update_connected_entities();
+        self.update_tile_materias(tiles);
     }
 
     /// Assumes that the entities don't overlap, will panic if they do
@@ -532,6 +540,8 @@ impl Editor {
         }
 
         self.cursor = Some(cursor);
+
+        self.update_connected_entities();
     }
 
     pub fn split_entity(
@@ -898,28 +908,52 @@ impl Editor {
         }
     }
 
-    pub fn get_connected_entities(&self) -> SecondaryMap<EntityKey, ()> {
-        let mut connected = SecondaryMap::default();
+    pub fn update_connected_entities(&mut self) {
+        self.connected = SecondaryMap::default();
 
         let Some(core_entity) = self.core_entity else {
-            return connected;
+            return;
         };
 
         let mut stack = vec![core_entity];
 
         while let Some(key) = stack.pop() {
-            if connected.contains_key(key) {
+            if self.connected.contains_key(key) {
                 continue;
             }
 
-            connected.insert(key, ());
+            self.connected.insert(key, ());
 
             for (_, connection) in &self.entities[key].connections {
                 stack.push(connection.target_entity);
             }
         }
+    }
 
-        connected
+    pub fn update_tile_materias(&mut self, tiles: &TileKindSet) {
+        for key in self.connected.keys() {
+            let (target_material, source_material) = if Some(key) == self.core_entity {
+                (TileMaterial::Copper, TileMaterial::Brass)
+            } else {
+                (TileMaterial::Brass, TileMaterial::Copper)
+            };
+
+            for IndexedTileMut {
+                tile,
+                shape,
+                origin: _,
+            } in &mut self.entities[key].inner
+            {
+                if tile.material.matches(source_material) {
+                    let tile_kind = &tiles.kinds[shape.tile_kind];
+
+                    let new_material = tile.material.convert_to(target_material);
+                    if tile_kind.materials[new_material].is_some() {
+                        tile.material = new_material;
+                    }
+                }
+            }
+        }
     }
 
     pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
@@ -1066,8 +1100,6 @@ impl Editor {
             None
         };
 
-        let connected = self.get_connected_entities();
-
         Entity::draw_group(
             tiles,
             tile_atlas,
@@ -1079,7 +1111,7 @@ impl Editor {
                 {
                     entity.inner.offset_of(mouse_index).is_some()
                 } else {
-                    if !(connected.is_empty() || connected.contains_key(key)) {
+                    if !(self.connected.is_empty() || self.connected.contains_key(key)) {
                         return Color::new(0.75, 0.75, 0.75, 1.0);
                     }
 
