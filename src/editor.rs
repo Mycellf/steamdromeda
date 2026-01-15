@@ -701,7 +701,9 @@ impl Editor {
 
                     for (offset, &tile_connections) in &tile_kind.connections[shape.direction].inner
                     {
-                        if tile_connections[direction].is_none() {
+                        if tile_connections[direction]
+                            .is_none_or(|connection| !connection.connects_tiles())
+                        {
                             continue;
                         };
 
@@ -711,7 +713,7 @@ impl Editor {
                         for (target_key, target_entity) in &self.entities {
                             if target_entity
                                 .get_tile_connection(tiles, direction.flip(), target_index)
-                                .is_none()
+                                .is_none_or(|connection| !connection.connects_tiles())
                             {
                                 continue;
                             };
