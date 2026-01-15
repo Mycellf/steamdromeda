@@ -907,7 +907,7 @@ impl Editor {
             tile_atlas,
             |key, entity| {
                 if let Some(connections) = &connections {
-                    if connections.contains_key(key) {
+                    if connections.is_empty() || connections.contains_key(key) {
                         Color::new(1.0, 1.0, 1.0, 1.0)
                     } else {
                         Color::new(0.5, 0.5, 0.5, 1.0)
