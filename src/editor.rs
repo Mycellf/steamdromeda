@@ -149,19 +149,7 @@ impl Editor {
     pub fn add_test_tiles(&mut self, tiles: &TileKindSet) {
         let mut core_entity = EntityTiles::default();
 
-        for (position, name) in [
-            (point![0, 0], "hull"),
-            (point![0, 1], "big_fan"),
-            (point![0, 2], "small_fan"),
-            (point![0, 3], "big_hull"),
-            (point![0, 4], "tank"),
-            (point![1, 6], "cross_pipe"),
-            (point![0, 7], "passover_pipe"),
-            (point![1, 7], "tee_pipe"),
-            (point![0, 8], "straight_pipe"),
-            (point![0, 6], "corner_pipe"),
-            (point![1, 8], "core"),
-        ] {
+        for (position, name) in [(point![4, 4], "core")] {
             core_entity
                 .inner
                 .insert_tile(
@@ -177,6 +165,37 @@ impl Editor {
         core_entity.update_flows(tiles);
 
         self.core_entity = Some(self.entities.insert(core_entity));
+
+        let mut palette_entity = EntityTiles::default();
+
+        for (position, name) in [
+            (point![0, 0], "hull"),
+            (point![0, 1], "big_fan"),
+            (point![0, 2], "small_fan"),
+            (point![0, 3], "big_hull"),
+            (point![0, 4], "tank"),
+            (point![1, 6], "cross_pipe"),
+            (point![0, 7], "passover_pipe"),
+            (point![1, 7], "tee_pipe"),
+            (point![0, 8], "straight_pipe"),
+            (point![0, 6], "corner_pipe"),
+            (point![1, 8], "hull"),
+        ] {
+            palette_entity
+                .inner
+                .insert_tile(
+                    position,
+                    EntityTileData::new(TileMaterial::Copper),
+                    tiles
+                        .get_tile_shape(tiles.names[name], TileDirection::Default)
+                        .unwrap(),
+                )
+                .expect("tiles shouldn't overlap");
+        }
+
+        palette_entity.update_flows(tiles);
+
+        self.entities.insert(palette_entity);
 
         let mut new_entity_1 = EntityTiles::default();
 
