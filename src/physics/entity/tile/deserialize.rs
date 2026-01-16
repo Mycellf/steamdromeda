@@ -4,12 +4,14 @@ use miscellaneous_grids::{TileIndex, tile_grid::Empty, tile_rect::TileRect};
 use nalgebra::{Point2, Vector2, point, vector};
 use rapier2d_f64::prelude::Cuboid;
 use serde::Deserialize;
+use slotmap::Key;
 
 use crate::physics::{
     Real,
     entity::tile::{
-        PalettePlacement, TileConnection, TileConnectionSet, TileDirectionSet, TileElement,
-        TileElementKind, TileFunctionKind, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
+        GroupKey, PalettePlacement, TileConnection, TileConnectionSet, TileDirectionSet,
+        TileElement, TileElementKind, TileFunctionKind, TileKind, TileMaterial, TileMaterialSet,
+        TileShapeKind,
     },
 };
 
@@ -121,8 +123,10 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             };
 
             PalettePlacement {
-                group_name: placement.group,
                 bounds,
+
+                group_name: placement.group,
+                group_key: GroupKey::null(),
                 sort: placement.sort,
             }
         });
