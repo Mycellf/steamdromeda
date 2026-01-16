@@ -52,7 +52,6 @@ impl Default for TilePalette {
 
         for (_, group) in &mut tile_palette.groups {
             group.update_tile_positions(&tile_palette.kinds);
-            println!("{group:?}");
         }
 
         tile_palette
@@ -69,6 +68,7 @@ impl TilePalette {
                     let group_key = self.groups.insert(Group {
                         name: palette_placement.group_name.clone(),
                         occupants: Vec::new(),
+                        height: 0.0,
                     });
                     self.group_names
                         .insert(palette_placement.group_name.clone(), group_key);
@@ -125,6 +125,7 @@ impl TilePalette {
 pub struct Group {
     pub name: String,
     pub occupants: Vec<(TileKindKey, GroupPlacement)>,
+    pub height: Real,
 }
 
 new_key_type! {
@@ -142,10 +143,11 @@ impl Group {
         let mut position = point![0.0, 0.0];
         let mut layer_height = 0.0;
 
+        self.height = 0.0;
+
         for &mut (key, ref mut placement) in &mut self.occupants {
             let tile_kind = &kinds[key];
             let tile_bounds = tile_kind.palette_placement.as_ref().unwrap().bounds();
-            // dbg!(tile_bounds);
 
             let mut right_edge = position.x + tile_bounds.size().x;
 
@@ -155,8 +157,11 @@ impl Group {
                 right_edge = tile_bounds.size().x;
             }
 
-            placement.position =
-                position - vector![0.0, tile_bounds.size().y] - tile_bounds.min.coords;
+            let corner = position - vector![0.0, tile_bounds.size().y];
+
+            self.height = self.height.max(corner.y);
+
+            placement.position = corner - tile_bounds.min.coords;
             layer_height = layer_height.max(tile_bounds.size().y);
 
             position.x = right_edge + Self::PADDING;
