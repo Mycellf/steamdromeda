@@ -162,6 +162,10 @@ impl Editor {
         new
     }
 
+    pub fn can_disable(&self) -> bool {
+        matches!(self.cursor, Cursor::Empty)
+    }
+
     pub fn step(&mut self, tiles: &TilePalette) {
         if let Cursor::Grabbing(cursor) = &mut self.cursor
             && cursor.target_position.is_some()
@@ -392,10 +396,14 @@ impl Editor {
         tiles: &TilePalette,
         rapier: &mut RapierInfo,
         entities: &mut SlotMap<EntityKey, Entity>,
-    ) -> Option<()> {
+    ) -> Option<EntityKey> {
         if !self.validate_entities() {
             return None;
         }
+
+        let Some(core_entity) = self.core_entity else {
+            return None;
+        };
 
         let mut changes = SecondaryMap::new();
 
@@ -420,7 +428,7 @@ impl Editor {
                 .update_connection_targets(&changes);
         }
 
-        Some(())
+        Some(changes[core_entity])
     }
 
     pub fn add_test_tiles(&mut self, tiles: &TilePalette) {

@@ -8,11 +8,12 @@ use macroquad::{
 use nalgebra::{Point2, Vector2, point, vector};
 
 use crate::{
+    UPDATE_DT,
     camera::Camera,
     editor::Editor,
     physics::{
-        Physics, Real,
-        entity::{Entity, tile::palette::TilePalette},
+        Physics, Real, TILE_SIZE_PIXELS,
+        entity::{Entity, EntityKey, tile::palette::TilePalette},
     },
 };
 
@@ -26,10 +27,14 @@ pub struct World {
     pub tile_atlas: Texture2D,
 
     pub editor: Editor,
+    pub editor_enabled: bool,
 
     pub paused: bool,
     pub debug: bool,
     pub camera_input: Vector2<i8>,
+
+    pub follow_target: Option<EntityKey>,
+    pub follow: bool,
 
     pub mouse_position: Point2<Real>,
 
@@ -55,10 +60,14 @@ impl World {
             tile_atlas,
 
             editor,
+            editor_enabled: true,
 
             paused: false,
             debug: false,
             camera_input: vector![0, 0],
+
+            follow_target: None,
+            follow: true,
 
             mouse_position: point![0.0, 0.0],
 
@@ -84,12 +93,27 @@ impl World {
     }
 
     pub fn update(&mut self) {
-        if !self.paused {
-            self.physics.step(&self.tile_palette);
-        }
+        if self.editor_enabled {
+            self.editor.step(&self.tile_palette);
 
-        self.editor.step(&self.tile_palette);
-        self.camera.target = self.editor.camera_center();
+            self.camera.target = self.editor.camera_center();
+        } else {
+            if !self.paused {
+                self.physics.step(&self.tile_palette);
+
+                if self.follow
+                    && let Some(target) = self.follow_target
+                {
+                    self.camera.target = self.physics.entities[target]
+                        .world_bounding_box(&self.physics.rapier)
+                        .center()
+                        .map(|x| x.round());
+                } else {
+                    self.camera.target +=
+                        self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
+                }
+            }
+        }
     }
 
     pub fn draw(&mut self) {
@@ -112,12 +136,14 @@ impl World {
                 .map(|(key, entity)| (entity.corrected_display_position, key, &entity.tiles)),
         );
 
-        self.editor.draw(
-            &self.tile_palette,
-            &self.tile_atlas,
-            &self.fluid_material,
-            self.debug,
-        );
+        if self.editor_enabled {
+            self.editor.draw(
+                &self.tile_palette,
+                &self.tile_atlas,
+                &self.fluid_material,
+                self.debug,
+            );
+        }
 
         self.camera.finish_drawing();
     }
@@ -126,13 +152,6 @@ impl World {
 
     pub fn key_down(&mut self, input: KeyCode) {
         match input {
-            // KeyCode::R => {
-            //     let paused = self.paused;
-            //     let debug = self.debug;
-            //     *self = World::new().unwrap();
-            //     self.paused = paused;
-            //     self.debug = debug;
-            // }
             KeyCode::P => {
                 if macroquad::input::is_key_down(KeyCode::LeftShift) {
                     self.paused = true;
@@ -158,8 +177,33 @@ impl World {
             KeyCode::Left => {
                 set_input(&mut self.camera_input, vector![-1, 0]);
             }
+            KeyCode::GraveAccent => {
+                self.follow ^= true;
+            }
             KeyCode::Tab => {
-                // self.follow ^= true;
+                if self.editor_enabled {
+                    if self.editor.can_disable()
+                        && let Some(core_entity) = self.editor.export_entities(
+                            &self.tile_palette,
+                            &mut self.physics.rapier,
+                            &mut self.physics.entities,
+                        )
+                    {
+                        self.follow_target = Some(core_entity);
+                        self.follow = true;
+                        self.editor_enabled = false;
+
+                        self.camera.screen_height = 270.0;
+                    }
+                } else {
+                    if let Some(target) = self.follow_target {
+                        self.physics.remove_entity_recursive(target);
+                        self.follow_target = None;
+                    }
+
+                    self.editor_enabled = true;
+                    self.camera.screen_height = 135.0;
+                }
             }
             _ => (),
         }
