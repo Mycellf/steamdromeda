@@ -11,7 +11,7 @@ use miscellaneous_grids::{
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
-use slotmap::{SecondaryMap, SlotMap};
+use slotmap::{Key, SecondaryMap, SlotMap};
 
 use crate::{
     UPDATE_DT,
@@ -47,6 +47,7 @@ pub enum Cursor {
     Empty,
     Grabbing(GrabbingCursor),
     ModifyingPiston(PistonModifyingCursor),
+    Connecting(EntityKey),
 }
 
 impl Cursor {
@@ -175,7 +176,10 @@ impl Editor {
             let get_all = macroquad::input::is_key_down(KeyCode::LeftShift)
                 || macroquad::input::is_key_down(KeyCode::RightShift);
 
-            let target_connections = if self.is_cursor_valid() {
+            let get_none = macroquad::input::is_key_down(KeyCode::LeftControl)
+                || macroquad::input::is_key_down(KeyCode::RightControl);
+
+            let target_connections = if !get_none && self.is_cursor_valid() {
                 self.get_cursor_connections(tiles, &cursor, get_all)
             } else {
                 SecondaryMap::default()
@@ -1009,6 +1013,45 @@ impl Editor {
         connections
     }
 
+    pub fn entities_connect(
+        tiles: &TileKindSet,
+        source: &EntityTiles,
+        target: &EntityTiles,
+    ) -> bool {
+        for IndexedTile {
+            tile: _,
+            shape,
+            origin,
+        } in &source.inner
+        {
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+
+            let index = origin + shape.shape_kind.offset();
+
+            for (offset, &tile_connections) in &tile_kind.connections[shape.direction].inner {
+                for (direction, connection) in tile_connections.into_iter() {
+                    if connection.is_none_or(|connection| !connection.connects_tiles()) {
+                        continue;
+                    };
+
+                    let index = index + offset.coords;
+                    let target_index = index + direction.offset();
+
+                    if target
+                        .get_tile_connection(tiles, direction.flip(), target_index)
+                        .is_none_or(|connection| !connection.connects_tiles())
+                    {
+                        continue;
+                    };
+
+                    return true;
+                }
+            }
+        }
+
+        false
+    }
+
     pub fn get_connection_priorities(&self, cursor_position: Point2<Real>) -> [TileDirection; 4] {
         let cursor_tile_position =
             (cursor_position / TILE_SIZE_PIXELS + vector![0.5, 0.5]).map(|x| x.rem_euclid(1.0));
@@ -1166,6 +1209,46 @@ impl Editor {
         }
     }
 
+    pub fn get_hovered_entity(&self, tiles: &TileKindSet) -> Option<EntityKey> {
+        let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
+            .map(|x| x.floor() as isize);
+
+        if let Some((mut key, entity)) = self
+            .entities
+            .iter()
+            .find(|&(_, entity)| entity.inner.offset_of(mouse_index).is_some())
+        {
+            let IndexedTile {
+                tile,
+                shape,
+                origin: _,
+            } = entity
+                .inner
+                .get_tile(mouse_index)
+                .expect("selected entity should overlap the mouse");
+
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+
+            if tile_kind.is_piston_rod()
+                && let Some(connection) = tile.connection
+            {
+                key = entity.connections[connection].target_entity;
+            }
+
+            if let Cursor::Connecting(target) = self.cursor {
+                if target == key
+                    || !Self::entities_connect(tiles, &self.entities[key], &self.entities[target])
+                {
+                    return None;
+                }
+            }
+
+            return Some(key);
+        }
+
+        None
+    }
+
     pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
@@ -1177,6 +1260,14 @@ impl Editor {
             .map(|x| x.floor() as isize);
 
         match input {
+            MouseButton::Left
+                if macroquad::input::is_key_down(KeyCode::LeftShift)
+                    || macroquad::input::is_key_down(KeyCode::RightShift) =>
+            {
+                if let Some(key) = self.get_hovered_entity(tiles) {
+                    self.cursor = Cursor::Connecting(key);
+                }
+            }
             MouseButton::Left => {
                 let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
                     || macroquad::input::is_key_down(KeyCode::RightAlt);
@@ -1343,6 +1434,32 @@ impl Editor {
 
                 self.cursor = Cursor::Empty;
             }
+            &Cursor::Connecting(source) => {
+                if let Some(target) = self.get_hovered_entity(tiles) {
+                    let mut changes = SecondaryMap::default();
+                    changes.insert(source, target);
+
+                    let source_entity = self
+                        .entities
+                        .remove(source)
+                        .expect("source entity should be present");
+                    let destination_entity = &mut self.entities[target];
+
+                    if Some(source) == self.core_entity {
+                        self.core_entity = Some(target);
+                    }
+
+                    Self::merge_entities(tiles, point![0, 0], source_entity, destination_entity);
+
+                    for (_, entity) in &mut self.entities {
+                        entity.update_connection_targets(&changes);
+                    }
+
+                    self.update_connected_entities();
+                }
+
+                self.cursor = Cursor::Empty;
+            }
         }
     }
 
@@ -1439,8 +1556,8 @@ impl Editor {
             }
         }
 
-        let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
-            .map(|x| x.floor() as isize);
+        let no_connections = macroquad::input::is_key_down(KeyCode::LeftControl)
+            || macroquad::input::is_key_down(KeyCode::RightControl);
 
         let connections = if let Cursor::Grabbing(cursor) = &self.cursor
             && !cursor.returning
@@ -1457,16 +1574,28 @@ impl Editor {
             None
         };
 
+        let hovered_entity = if macroquad::input::is_key_down(KeyCode::LeftShift)
+            || macroquad::input::is_key_down(KeyCode::RightShift)
+        {
+            Some(self.get_hovered_entity(tiles).unwrap_or(EntityKey::null()))
+        } else {
+            None
+        };
+
         Entity::draw_group(
             tiles,
             tile_atlas,
-            |key, entity| {
+            |key, _| {
                 let bright = if let Some(connections) = &connections {
-                    connections.is_empty() || connections.contains_key(key)
-                } else if macroquad::input::is_key_down(KeyCode::LeftShift)
-                    || macroquad::input::is_key_down(KeyCode::RightShift)
-                {
-                    entity.inner.offset_of(mouse_index).is_some()
+                    !no_connections && (connections.is_empty() || connections.contains_key(key))
+                } else if let Some(hovered_entity) = hovered_entity {
+                    if let Cursor::Connecting(target) = self.cursor
+                        && key == target
+                    {
+                        true
+                    } else {
+                        key == hovered_entity
+                    }
                 } else {
                     if !(self.connected.is_empty() || self.connected.contains_key(key)) {
                         return Color::new(0.75, 0.75, 0.75, 1.0);
