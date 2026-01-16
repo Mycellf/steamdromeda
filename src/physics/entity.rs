@@ -93,8 +93,10 @@ impl Entity {
     pub fn new(
         key: EntityKey,
         rapier: &mut RapierInfo,
+        tiles: &TilePalette,
         kind: EntityKind,
         position: Point2<Real>,
+        entity_tiles: EntityTiles,
     ) -> Self {
         let rigid_body = rapier.rigid_bodies.insert(
             match kind {
@@ -109,19 +111,25 @@ impl Entity {
         rapier.rigid_bodies[rigid_body].user_data =
             unsafe { std::mem::transmute::<EntityKey, u64>(key) as u128 };
 
-        Self {
+        let mass = entity_tiles.get_mass(tiles);
+
+        let mut new_entity = Self {
             display_position: position,
             corrected_display_position: position,
 
-            tiles: EntityTiles::default(),
+            tiles: entity_tiles,
             kind,
 
             rigid_body,
             collider: None,
 
-            mass: 0.0,
+            mass,
             connected_mass: 0.0,
-        }
+        };
+
+        new_entity.update_colliders(rapier, tiles);
+
+        new_entity
     }
 
     pub fn step_before(&mut self, rapier: &mut RapierInfo, tiles: &TilePalette) {
@@ -386,6 +394,19 @@ impl EntityTiles {
         let connection_index = index - tile_index.coords;
 
         tile_kind.connections[shape.direction].inner[connection_index][direction]
+    }
+
+    pub fn get_mass(&self, tiles: &TilePalette) -> Real {
+        self.inner
+            .iter()
+            .map(
+                |IndexedTile {
+                     tile: _,
+                     shape,
+                     origin: _,
+                 }| tiles.kinds[shape.tile_kind].mass,
+            )
+            .sum()
     }
 
     pub fn draw(

@@ -18,12 +18,13 @@ use crate::{
     physics::{
         Real, TILE_SIZE_PIXELS,
         entity::{
-            Entity, EntityConnection, EntityKey, EntityTiles,
+            Entity, EntityConnection, EntityKey, EntityKind, EntityTiles,
             tile::{
                 EntityTileData, EntityTileShape, TileConnection, TileDirection, TileFunctionKind,
                 TileMaterial, palette::TilePalette,
             },
         },
+        rapier_info::RapierInfo,
     },
 };
 
@@ -359,6 +360,67 @@ impl Editor {
                 cursor.grab_index += direction_offset;
             }
         }
+    }
+
+    pub fn validate_entities(&self) -> bool {
+        if self.connected.len() != self.entities.len() {
+            return false;
+        }
+
+        for (key, entity) in &self.entities {
+            if Some(key) == self.core_entity {
+                continue;
+            }
+
+            for IndexedTile {
+                tile,
+                shape: _,
+                origin: _,
+            } in &entity.inner
+            {
+                if !tile.material.can_be_moved() {
+                    return false;
+                }
+            }
+        }
+
+        true
+    }
+
+    pub fn export_entities(
+        &self,
+        tiles: &TilePalette,
+        rapier: &mut RapierInfo,
+        entities: &mut SlotMap<EntityKey, Entity>,
+    ) -> Option<()> {
+        if !self.validate_entities() {
+            return None;
+        }
+
+        let mut changes = SecondaryMap::new();
+
+        for (key, entity_tiles) in &self.entities {
+            entities.insert_with_key(|new_key| {
+                changes.insert(key, new_key);
+
+                Entity::new(
+                    key,
+                    rapier,
+                    tiles,
+                    EntityKind::Dynamic,
+                    self.origin,
+                    entity_tiles.clone(),
+                )
+            });
+        }
+
+        for (_, &destination) in &changes {
+            entities[destination]
+                .tiles
+                .update_connection_targets(&changes);
+        }
+
+        Some(())
     }
 
     pub fn add_test_tiles(&mut self, tiles: &TilePalette) {
