@@ -2,6 +2,9 @@ name = "big_hull"
 display = "Big Hull"
 shape = "Rect2x1"
 
+palette.group = "hulls"
+palette.sort = 20
+
 texture.rotate = false
 texture.origin = [8, 0]
 texture.ccw = [24, 0]

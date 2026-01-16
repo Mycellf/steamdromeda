@@ -2,6 +2,9 @@ name = "tee_pipe"
 display = "Tee Pipe"
 shape = "Rect1x1"
 
+palette.group = "pipes"
+palette.sort = 30
+
 texture.origin = [72, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]

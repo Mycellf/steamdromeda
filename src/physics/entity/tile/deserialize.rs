@@ -1,15 +1,15 @@
 use std::fmt::Display;
 
-use miscellaneous_grids::{TileIndex, tile_grid::Empty};
-use nalgebra::{Point2, Vector2, vector};
+use miscellaneous_grids::{TileIndex, tile_grid::Empty, tile_rect::TileRect};
+use nalgebra::{Point2, Vector2, point, vector};
 use rapier2d_f64::prelude::Cuboid;
 use serde::Deserialize;
 
 use crate::physics::{
     Real,
     entity::tile::{
-        TileConnection, TileConnectionSet, TileDirectionSet, TileElement, TileElementKind,
-        TileFunctionKind, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
+        PalettePlacement, TileConnection, TileConnectionSet, TileDirectionSet, TileElement,
+        TileElementKind, TileFunctionKind, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
     },
 };
 
@@ -19,6 +19,8 @@ pub struct TileKindDeserialize {
     name: String,
     display: String,
     shape: TileShapeKind,
+
+    palette: Option<PalettePlacementDeserialize>,
 
     layer: Option<u8>,
     texture: TextureDeserialize,
@@ -41,7 +43,28 @@ pub struct TileKindDeserialize {
 }
 
 #[derive(Deserialize)]
-pub struct TextureDeserialize {
+struct PalettePlacementDeserialize {
+    #[serde(default)]
+    expand_size: PalleteSizeExpansionDeserialize,
+    group: String,
+    #[serde(default)]
+    sort: i32,
+}
+
+#[derive(Default, Deserialize)]
+struct PalleteSizeExpansionDeserialize {
+    #[serde(default)]
+    right: u8,
+    #[serde(default)]
+    up: u8,
+    #[serde(default)]
+    left: u8,
+    #[serde(default)]
+    down: u8,
+}
+
+#[derive(Deserialize)]
+struct TextureDeserialize {
     #[serde(default = "bool_true")]
     rotate: bool,
     origin: [usize; 2],
@@ -55,13 +78,13 @@ fn bool_true() -> bool {
 }
 
 #[derive(Deserialize)]
-pub struct ColliderDeserialize {
+struct ColliderDeserialize {
     min: [i64; 2],
     size: [i64; 2],
 }
 
 #[derive(Deserialize)]
-pub struct ConnectionsDeserialize {
+struct ConnectionsDeserialize {
     tile: [isize; 2],
     right: Option<TileConnection>,
     up: Option<TileConnection>,
@@ -70,12 +93,12 @@ pub struct ConnectionsDeserialize {
 }
 
 #[derive(Deserialize)]
-pub struct TileFunctionDeserialize {
+struct TileFunctionDeserialize {
     kind: TileFunctionKind,
 }
 
 #[derive(Deserialize)]
-pub struct TileElementDeserialize {
+struct TileElementDeserialize {
     position: [i64; 2],
     kind: TileElementKind,
 }
@@ -84,6 +107,26 @@ impl TryFrom<TileKindDeserialize> for TileKind {
     type Error = TileKindDeserializeError;
 
     fn try_from(deserialized: TileKindDeserialize) -> Result<Self, Self::Error> {
+        let palette_placement = deserialized.palette.map(|placement| {
+            let bounds = TileRect {
+                origin: -point![
+                    placement.expand_size.left as isize,
+                    placement.expand_size.down as isize,
+                ],
+                size: deserialized.shape.size()
+                    + vector![
+                        placement.expand_size.left as usize + placement.expand_size.right as usize,
+                        placement.expand_size.down as usize + placement.expand_size.up as usize,
+                    ],
+            };
+
+            PalettePlacement {
+                group_name: placement.group,
+                bounds,
+                sort: placement.sort,
+            }
+        });
+
         let textures = TileDirectionSet(
             [
                 Some(deserialized.texture.origin),
@@ -192,6 +235,8 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         Ok(TileKind {
             name: deserialized.name,
             display: deserialized.display,
+
+            palette_placement,
 
             layer: deserialized.layer.unwrap_or(TileKind::DEFAULT_LAYER),
 

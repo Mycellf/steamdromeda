@@ -2,6 +2,9 @@ name = "tank"
 display = "Tank"
 shape = "Rect2x2"
 
+palette.group = "tanks"
+palette.sort = 10
+
 texture.origin = [96, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]

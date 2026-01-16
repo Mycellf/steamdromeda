@@ -2,6 +2,9 @@ name = "cross_pipe"
 display = "Cross Pipe"
 shape = "Rect1x1"
 
+palette.group = "pipes"
+palette.sort = 40
+
 texture.origin = [80, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]

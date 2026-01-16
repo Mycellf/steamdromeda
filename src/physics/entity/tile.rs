@@ -85,6 +85,8 @@ pub struct TileKind {
     pub name: String,
     pub display: String,
 
+    pub palette_placement: Option<PalettePlacement>,
+
     pub layer: u8,
 
     pub rotate_textures: bool,
@@ -288,6 +290,13 @@ impl TileKind {
             }
         }
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct PalettePlacement {
+    pub group_name: String,
+    pub bounds: TileRect,
+    pub sort: i32,
 }
 
 #[derive(Clone, Default, Debug)]

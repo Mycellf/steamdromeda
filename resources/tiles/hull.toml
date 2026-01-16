@@ -2,6 +2,9 @@ name = "hull"
 display = "Hull"
 shape = "Rect1x1"
 
+palette.group = "hulls"
+palette.sort = 10
+
 texture.rotate = false
 texture.origin = [0, 0]
 

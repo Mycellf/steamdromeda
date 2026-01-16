@@ -2,6 +2,9 @@ name = "corner_pipe"
 display = "Corner Pipe"
 shape = "Rect1x1"
 
+palette.group = "pipes"
+palette.sort = 20
+
 texture.origin = [56, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]

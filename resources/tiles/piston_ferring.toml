@@ -2,6 +2,10 @@ name = "piston_ferring"
 display = "Piston Ferring"
 shape = "Rect1x1"
 
+palette.size_expansion.left = 2
+palette.group = "kinetics"
+palette.sort = 10
+
 texture.origin = [112, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]

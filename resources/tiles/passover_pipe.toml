@@ -2,6 +2,9 @@ name = "passover_pipe"
 display = "Passover Pipe"
 shape = "Rect1x1"
 
+palette.group = "pipes"
+palette.sort = 50
+
 texture.origin = [88, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]

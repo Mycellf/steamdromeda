@@ -2,6 +2,11 @@ name = "big_fan"
 display = "Big Fan"
 shape = "Rect2x1"
 
+palette.expand_size.up = 1
+palette.expand_size.down = 1
+palette.group = "fans"
+palette.sort = 20
+
 texture.origin = [40, 0]
 
 materials = ["Copper", "Brass", "Electrum", "Steel"]

@@ -50,7 +50,7 @@ impl World {
                         physics.tiles.insert(tile);
                     }
                     Err(error) => {
-                        println!("{error}");
+                        println!("Error parsing {:?}:\n{error}", entry.path());
                         return None;
                     }
                 }
