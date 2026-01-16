@@ -21,14 +21,6 @@ min = [0, 0]
 size = [7, 1]
 
 [[collider]]
-min = [1, 1]
-size = [5, 1]
-
-[[collider]]
-min = [1, 6]
-size = [5, 1]
-
-[[collider]]
 min = [0, 7]
 size = [7, 1]
 

@@ -11,6 +11,7 @@ use miscellaneous_grids::{
     tile_rect::TileRect,
 };
 use nalgebra::{Point2, Vector2, point, vector};
+use rapier2d_f64::prelude::PrismaticJointBuilder;
 use slotmap::{Key, SecondaryMap, SlotMap};
 
 use crate::{
@@ -426,6 +427,68 @@ impl Editor {
             entities[destination]
                 .tiles
                 .update_connection_targets(&changes);
+        }
+
+        let mut piston_connections = Vec::new();
+
+        for (_, &key) in &changes {
+            let entity = &entities[key];
+
+            for IndexedTile {
+                tile,
+                shape,
+                origin,
+            } in &entity.tiles.inner
+            {
+                let tile_kind = &tiles.kinds[shape.tile_kind];
+
+                if tile_kind
+                    .functions
+                    .iter()
+                    .any(|kind| matches!(kind, TileFunctionKind::PistonFerring { .. }))
+                {
+                    piston_connections.push((
+                        EntityConnection {
+                            target_entity: key,
+                            target_index: origin,
+                        },
+                        entity.tiles.connections[tile
+                            .connection
+                            .expect("piston ferrings should have a connection")],
+                    ));
+                }
+            }
+        }
+
+        for (piston_ferring, piston_rod) in piston_connections {
+            let ferring_entity = &entities[piston_ferring.target_entity];
+            let rod_entity = &entities[piston_rod.target_entity];
+
+            let (attachment_point, direction, length) =
+                Self::get_piston_info(tiles, &rod_entity.tiles, piston_rod.target_index);
+
+            let positive = match direction {
+                TileDirection::Default => true,
+                TileDirection::CounterClockwise => false,
+                TileDirection::Flipped => false,
+                TileDirection::Clockwise => true,
+            };
+
+            rapier.impulse_joints.insert(
+                ferring_entity.rigid_body,
+                rod_entity.rigid_body,
+                PrismaticJointBuilder::new(direction.offset().into())
+                    .local_anchor1(
+                        (piston_ferring.target_index.map(|x| x as Real) * TILE_SIZE_PIXELS).into(),
+                    )
+                    .local_anchor2((attachment_point.map(|x| x as Real) * TILE_SIZE_PIXELS).into())
+                    .limits(if positive {
+                        [0.0, (length - 1) as Real * TILE_SIZE_PIXELS]
+                    } else {
+                        [-((length - 1) as Real * TILE_SIZE_PIXELS), 0.0]
+                    }),
+                false,
+            );
         }
 
         Some(changes[core_entity])
@@ -1408,17 +1471,15 @@ impl Editor {
         {
             let tile_kind = &tiles.kinds[shape.tile_kind];
 
-            if !tile_kind.is_piston_rod() {
+            if tile_kind.contains_function(TileFunctionKind::PistonRodAttachment) {
                 break;
             }
 
             rod_attachment += direction.offset();
         }
 
-        rod_attachment -= direction.offset();
-
         let mut index = rod_attachment;
-        let mut rod_length = 0;
+        let mut rod_length = 1;
 
         let mut ferring_entity = None;
         let mut ferring_index = None;
@@ -1431,10 +1492,6 @@ impl Editor {
         {
             let tile_kind = &tiles.kinds[shape.tile_kind];
 
-            if !tile_kind.is_piston_rod() {
-                break;
-            }
-
             if let Some(connection) = tile.connection {
                 let connection = entity.connections[connection];
 
@@ -1446,11 +1503,13 @@ impl Editor {
                 ferring_index = Some(connection.target_index);
             }
 
+            if tile_kind.contains_function(TileFunctionKind::PistonRodEnd) {
+                break;
+            }
+
             index -= direction.offset();
             rod_length += 1;
         }
-
-        index += direction.offset();
 
         let (Some(ferring_entity), Some(ferring_index)) = (ferring_entity, ferring_index) else {
             return;
@@ -1469,6 +1528,59 @@ impl Editor {
             grab_index,
             mode,
         });
+    }
+
+    pub fn get_piston_info(
+        tiles: &TilePalette,
+        rod_entity: &EntityTiles,
+        index: TileIndex,
+    ) -> (TileIndex, TileDirection, usize) {
+        let IndexedTile {
+            tile: _,
+            shape: &EntityTileShape { direction, .. },
+            origin: _,
+        } = rod_entity
+            .inner
+            .get_tile(index)
+            .expect("rod_entity should have a piston rod at index");
+
+        let mut rod_attachment = index;
+
+        while let Some(IndexedTile {
+            tile: _,
+            shape,
+            origin: _,
+        }) = rod_entity.inner.get_tile(rod_attachment)
+        {
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+
+            if tile_kind.contains_function(TileFunctionKind::PistonRodAttachment) {
+                break;
+            }
+
+            rod_attachment += direction.offset();
+        }
+
+        let mut index = rod_attachment;
+        let mut rod_length = 1;
+
+        while let Some(IndexedTile {
+            tile: _,
+            shape,
+            origin: _,
+        }) = rod_entity.inner.get_tile(index)
+        {
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+
+            if tile_kind.contains_function(TileFunctionKind::PistonRodEnd) {
+                break;
+            }
+
+            index -= direction.offset();
+            rod_length += 1;
+        }
+
+        (rod_attachment, direction, rod_length)
     }
 
     pub fn mouse_up(&mut self, tiles: &TilePalette, _input: MouseButton, position: Point2<Real>) {
