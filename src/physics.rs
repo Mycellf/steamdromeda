@@ -151,11 +151,11 @@ impl Physics {
     pub fn remove_entity_recursive(&mut self, key: EntityKey) {
         let mut stack = vec![key];
 
-        while let Some(key) = stack.pop()
-            && let Some(entity) = self.entities.remove(key)
-        {
-            for connection in entity.tiles.connections {
-                stack.push(connection.target_entity);
+        while let Some(key) = stack.pop() {
+            if let Some(entity) = self.entities.remove(key) {
+                for connection in entity.tiles.connections {
+                    stack.push(connection.target_entity);
+                }
             }
         }
     }
