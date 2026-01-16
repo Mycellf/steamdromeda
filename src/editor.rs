@@ -469,9 +469,9 @@ impl Editor {
 
             let positive = match direction {
                 TileDirection::Default => true,
-                TileDirection::CounterClockwise => false,
+                TileDirection::CounterClockwise => true,
                 TileDirection::Flipped => false,
-                TileDirection::Clockwise => true,
+                TileDirection::Clockwise => false,
             };
 
             rapier.impulse_joints.insert(
