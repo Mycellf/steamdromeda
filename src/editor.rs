@@ -193,8 +193,7 @@ impl Editor {
 
         // TODO: Extract some of this to its own function
         if let Cursor::ModifyingPiston(cursor) = &mut self.cursor {
-            let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
-                .map(|x| x.floor() as isize);
+            let mouse_index = (self.mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
 
             let offset = cursor.direction.offset();
             let offset = mouse_index.coords.component_mul(&offset)
@@ -612,7 +611,7 @@ impl Editor {
         let mut cursor = GrabbingCursor {
             core_entity: None,
             entities: SlotMap::default(),
-            offset: self.origin - self.mouse_position,
+            offset: -self.mouse_position.coords,
             original_position: (!copy).then_some(point![0, 0]),
             original_connections: (!copy).then_some(SecondaryMap::default()),
             rotation_offset: TileDirection::Default,
@@ -1210,8 +1209,7 @@ impl Editor {
     }
 
     pub fn get_hovered_entity(&self, tiles: &TileKindSet) -> Option<EntityKey> {
-        let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
-            .map(|x| x.floor() as isize);
+        let mouse_index = (self.mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
 
         if let Some((mut source, entity)) = self
             .entities
@@ -1258,14 +1256,13 @@ impl Editor {
     }
 
     pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
-        self.mouse_position = position;
+        self.mouse_position = position - self.origin.coords;
 
         if !matches!(self.cursor, Cursor::Empty) {
             return;
         }
 
-        let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
-            .map(|x| x.floor() as isize);
+        let mouse_index = (self.mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
 
         match input {
             MouseButton::Left
@@ -1405,13 +1402,13 @@ impl Editor {
     }
 
     pub fn mouse_up(&mut self, tiles: &TileKindSet, _input: MouseButton, position: Point2<Real>) {
-        self.mouse_position = position;
+        self.mouse_position = position - self.origin.coords;
 
         match &self.cursor {
             Cursor::Empty => (),
             Cursor::Grabbing(cursor) => {
                 if cursor.target_position.is_none() {
-                    if self.mouse_position.x - self.origin.x < -24.0 {
+                    if self.mouse_position.x < -24.0 {
                         if let Some((core_entity, core_index)) = self.core_location_in_cursor(tiles)
                         {
                             self.reset_cursor_keeping_core(core_entity, core_index);
@@ -1531,7 +1528,7 @@ impl Editor {
     }
 
     pub fn mouse_moved(&mut self, position: Point2<Real>) {
-        self.mouse_position = position;
+        self.mouse_position = position - self.origin.coords;
     }
 
     pub fn draw(
@@ -1643,10 +1640,9 @@ impl Editor {
                     false,
                     false,
                     None,
-                    cursor
-                        .entities
-                        .iter()
-                        .map(|(key, entity)| (rounded_cursor_position, key, entity)),
+                    cursor.entities.iter().map(|(key, entity)| {
+                        (rounded_cursor_position + self.origin.coords, key, entity)
+                    }),
                 );
             }
 
@@ -1660,7 +1656,7 @@ impl Editor {
                 cursor
                     .entities
                     .iter()
-                    .map(|(key, entity)| (cursor_position, key, entity)),
+                    .map(|(key, entity)| (cursor_position + self.origin.coords, key, entity)),
             );
         }
     }
