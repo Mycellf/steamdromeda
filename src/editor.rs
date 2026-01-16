@@ -477,7 +477,7 @@ impl Editor {
                         (piston_ferring.target_index.map(|x| x as Real) * TILE_SIZE_PIXELS).into(),
                     )
                     .local_anchor2((attachment_point.map(|x| x as Real) * TILE_SIZE_PIXELS).into())
-                    .limits([0.0, motion_range]),
+                    .limits([-0.1, motion_range]),
                 false,
             );
         }
