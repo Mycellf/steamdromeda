@@ -467,12 +467,7 @@ impl Editor {
             let (attachment_point, direction, length) =
                 Self::get_piston_info(tiles, &rod_entity.tiles, piston_rod.target_index);
 
-            let positive = match direction {
-                TileDirection::Default => true,
-                TileDirection::CounterClockwise => true,
-                TileDirection::Flipped => false,
-                TileDirection::Clockwise => false,
-            };
+            let motion_range = (length - 1) as Real * TILE_SIZE_PIXELS;
 
             rapier.impulse_joints.insert(
                 ferring_entity.rigid_body,
@@ -482,11 +477,7 @@ impl Editor {
                         (piston_ferring.target_index.map(|x| x as Real) * TILE_SIZE_PIXELS).into(),
                     )
                     .local_anchor2((attachment_point.map(|x| x as Real) * TILE_SIZE_PIXELS).into())
-                    .limits(if positive {
-                        [0.0, (length - 1) as Real * TILE_SIZE_PIXELS]
-                    } else {
-                        [-((length - 1) as Real * TILE_SIZE_PIXELS), 0.0]
-                    }),
+                    .limits([0.0, motion_range]),
                 false,
             );
         }
@@ -1597,6 +1588,8 @@ impl Editor {
                         } else {
                             self.cursor = Cursor::Empty;
                         }
+
+                        self.update_tile_materias(tiles);
                     } else if self.is_cursor_valid()
                         && let Cursor::Grabbing(cursor) = &mut self.cursor
                     {
