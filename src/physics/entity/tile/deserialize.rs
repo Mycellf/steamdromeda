@@ -44,7 +44,8 @@ pub struct TileKindDeserialize {
     connections: Vec<ConnectionsDeserialize>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PalettePlacementDeserialize {
     #[serde(default)]
     expand_size: PalleteSizeExpansionDeserialize,
@@ -53,7 +54,8 @@ struct PalettePlacementDeserialize {
     sort: i32,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
 struct PalleteSizeExpansionDeserialize {
     #[serde(default)]
     right: u8,
@@ -66,6 +68,7 @@ struct PalleteSizeExpansionDeserialize {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TextureDeserialize {
     #[serde(default = "bool_true")]
     rotate: bool,
@@ -80,12 +83,14 @@ fn bool_true() -> bool {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ColliderDeserialize {
     min: [i64; 2],
     size: [i64; 2],
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ConnectionsDeserialize {
     tile: [isize; 2],
     right: Option<TileConnection>,
@@ -95,11 +100,13 @@ struct ConnectionsDeserialize {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TileFunctionDeserialize {
     kind: TileFunctionKind,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TileElementDeserialize {
     position: [i64; 2],
     kind: TileElementKind,

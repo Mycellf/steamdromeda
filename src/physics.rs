@@ -4,7 +4,7 @@ pub mod rapier_info;
 
 use nalgebra::{Point2, Vector2, vector};
 use rapier2d_f64::prelude::IntegrationParameters;
-use slotmap::SlotMap;
+use slotmap::{KeyData, SlotMap};
 
 use crate::{
     UPDATE_DT,
