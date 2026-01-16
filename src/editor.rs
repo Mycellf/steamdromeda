@@ -1213,7 +1213,7 @@ impl Editor {
         let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
             .map(|x| x.floor() as isize);
 
-        if let Some((mut key, entity)) = self
+        if let Some((mut source, entity)) = self
             .entities
             .iter()
             .find(|&(_, entity)| entity.inner.offset_of(mouse_index).is_some())
@@ -1232,18 +1232,26 @@ impl Editor {
             if tile_kind.is_piston_rod()
                 && let Some(connection) = tile.connection
             {
-                key = entity.connections[connection].target_entity;
+                source = entity.connections[connection].target_entity;
             }
 
             if let Cursor::Connecting(target) = self.cursor {
-                if target == key
-                    || !Self::entities_connect(tiles, &self.entities[key], &self.entities[target])
+                let source_entity = &self.entities[source];
+                let target_entity = &self.entities[target];
+
+                if target == source || !Self::entities_connect(tiles, source_entity, target_entity)
                 {
                     return None;
                 }
+
+                for (_, connection) in &source_entity.connections {
+                    if connection.target_entity == target {
+                        return None;
+                    }
+                }
             }
 
-            return Some(key);
+            return Some(source);
         }
 
         None
@@ -1456,6 +1464,7 @@ impl Editor {
                     }
 
                     self.update_connected_entities();
+                    self.update_tile_materias(tiles);
                 }
 
                 self.cursor = Cursor::Empty;
