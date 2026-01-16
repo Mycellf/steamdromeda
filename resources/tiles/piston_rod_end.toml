@@ -9,6 +9,9 @@ texture.origin = [120, 0]
 materials = ["Copper", "Brass", "Electrum"]
 mass = 0.5
 
+[[function]]
+kind.PistonRodEnd = {}
+
 [[collider]]
 min = [0, 2]
 size = [8, 4]

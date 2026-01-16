@@ -148,7 +148,7 @@ impl Entity {
 
             for function in &tile_kind.functions {
                 match function {
-                    TileFunctionKind::Core => {}
+                    TileFunctionKind::Core => (),
                     TileFunctionKind::Booster {
                         force,
                         direction: function_direction,
@@ -167,6 +167,10 @@ impl Entity {
                             active = true;
                         }
                     }
+                    TileFunctionKind::PistonFerring { .. } => (),
+                    TileFunctionKind::PistonRodAttachment => (),
+                    TileFunctionKind::PistonRodMiddle => (),
+                    TileFunctionKind::PistonRodEnd => (),
                 }
             }
 

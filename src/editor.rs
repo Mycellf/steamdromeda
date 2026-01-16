@@ -20,8 +20,8 @@ use crate::{
         entity::{
             Entity, EntityConnection, EntityKey, EntityTiles,
             tile::{
-                EntityTileData, EntityTileShape, TileConnection, TileDirection, TileKindSet,
-                TileMaterial,
+                EntityTileData, EntityTileShape, TileConnection, TileDirection, TileFunctionKind,
+                TileKindSet, TileMaterial,
             },
         },
     },
@@ -46,6 +46,7 @@ pub enum Cursor {
     #[default]
     Empty,
     Grabbing(GrabbingCursor),
+    ModifyingPiston(PistonModifyingCursor),
 }
 
 impl Cursor {
@@ -118,6 +119,28 @@ impl GrabbingCursor {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct PistonModifyingCursor {
+    pub direction: TileDirection,
+
+    pub ferring_entity: EntityKey,
+    pub ferring_index: TileIndex,
+
+    pub rod_entity: EntityKey,
+    pub rod_attachment: TileIndex,
+    pub rod_length: usize,
+
+    pub grab_index: TileIndex,
+    pub mode: PistonModifyingMode,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PistonModifyingMode {
+    ExtendAttachment,
+    ExtendEnd,
+    Shift,
+}
+
 impl Editor {
     pub fn new(tiles: &TileKindSet, origin: Point2<Real>, size: Vector2<usize>) -> Self {
         let mut new = Self {
@@ -162,6 +185,176 @@ impl Editor {
                 unreachable!("cursor should be Grabbing");
             };
             cursor.target_connections = target_connections;
+        }
+
+        // TODO: Extract some of this to its own function
+        if let Cursor::ModifyingPiston(cursor) = &mut self.cursor {
+            let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
+                .map(|x| x.floor() as isize);
+
+            let offset = cursor.direction.offset();
+            let offset = mouse_index.coords.component_mul(&offset)
+                - cursor.grab_index.coords.component_mul(&offset);
+
+            let offset = if offset.x != 0 { offset.x } else { offset.y };
+
+            if offset == 0 {
+                return;
+            }
+
+            let IndexedTile {
+                shape: &ferring_shape,
+                ..
+            } = self.entities[cursor.ferring_entity]
+                .inner
+                .get_tile(cursor.ferring_index)
+                .expect("piston ferring should be present");
+
+            let ferring_kind = &tiles.kinds[ferring_shape.tile_kind];
+            let Some(TileFunctionKind::PistonFerring {
+                attachment,
+                middle,
+                end,
+            }) = ferring_kind
+                .functions
+                .iter()
+                .find(|kind| matches!(kind, TileFunctionKind::PistonFerring { .. }))
+            else {
+                unreachable!("piston ferring should be a ferring");
+            };
+
+            let piston_attachment = tiles.get_tile_kind(attachment);
+            let piston_middle = tiles.get_tile_kind(middle);
+            let piston_end = tiles.get_tile_kind(end);
+
+            let inserted_shape = if offset > 0 {
+                piston_attachment.get_tile_shape(attachment.key.get().unwrap(), cursor.direction)
+            } else {
+                piston_end.get_tile_shape(end.key.get().unwrap(), cursor.direction)
+            };
+
+            let direction_offset = cursor.direction.offset() * offset.signum();
+
+            let add_offset = -((offset < 0) as isize);
+            let remove_offset = (offset > 0) as isize;
+
+            let [mut adding_allowed, mut removing_allowed] = match cursor.mode {
+                PistonModifyingMode::ExtendAttachment => [true, false],
+                PistonModifyingMode::ExtendEnd => [false, true],
+                PistonModifyingMode::Shift => [true, true],
+            };
+
+            if offset < 0 {
+                std::mem::swap(&mut adding_allowed, &mut removing_allowed);
+            }
+
+            for _ in 0..offset.abs() {
+                let next_index = cursor.rod_attachment + direction_offset;
+
+                let length_offset = -direction_offset * (cursor.rod_length as isize - 1);
+
+                let can_add = adding_allowed
+                    && Self::can_insert_tile(
+                        &self.entities,
+                        self.size,
+                        next_index + length_offset * add_offset,
+                        inserted_shape,
+                    );
+
+                if !can_add && adding_allowed {
+                    break;
+                }
+
+                let rod_entity = &mut self.entities[cursor.rod_entity];
+
+                let can_remove = removing_allowed
+                    && rod_entity
+                        .inner
+                        .get_tile(cursor.rod_attachment + length_offset * remove_offset)
+                        .expect("piston should be present")
+                        .tile
+                        .connection
+                        .is_none()
+                    && tiles.kinds[rod_entity
+                        .inner
+                        .get_tile(next_index + length_offset * remove_offset)
+                        .expect("piston should be present")
+                        .shape
+                        .tile_kind]
+                        .contains_function(TileFunctionKind::PistonRodMiddle);
+
+                if !can_remove && removing_allowed {
+                    break;
+                }
+
+                if adding_allowed {
+                    let &[mut removed] = &rod_entity.inner.insert_tile_overwriting(
+                        cursor.rod_attachment + length_offset * add_offset,
+                        EntityTileData::new(TileMaterial::Copper),
+                        piston_middle.get_tile_shape(middle.key.get().unwrap(), cursor.direction),
+                    )[..] else {
+                        unreachable!("inserted tile should cover exactly one tile");
+                    };
+
+                    let inserted = rod_entity
+                        .inner
+                        .get_tile_mut(cursor.rod_attachment + length_offset * add_offset)
+                        .expect("inserted tile should still be accessible");
+
+                    inserted.tile.material = removed.tile.material;
+                    inserted.tile.connection = removed.tile.connection.take();
+
+                    rod_entity
+                        .inner
+                        .insert_tile(
+                            next_index + length_offset * add_offset,
+                            removed.tile,
+                            removed.shape,
+                        )
+                        .expect("next_index should be clear");
+                }
+
+                if removing_allowed {
+                    let RemovedTile { shape, .. } = rod_entity
+                        .inner
+                        .remove_tile(cursor.rod_attachment + length_offset * remove_offset)
+                        .expect("piston should be present");
+
+                    let &[mut removed] = &rod_entity.inner.insert_tile_overwriting(
+                        next_index + length_offset * remove_offset,
+                        EntityTileData::new(TileMaterial::Copper),
+                        shape,
+                    )[..] else {
+                        unreachable!("inserted tile should cover exactly one tile");
+                    };
+
+                    let inserted = rod_entity
+                        .inner
+                        .get_tile_mut(next_index + length_offset * remove_offset)
+                        .expect("inserted tile should still be accessible");
+
+                    inserted.tile.material = removed.tile.material;
+                    if offset > 0 {
+                        inserted.tile.material = inserted.tile.material.without_transition();
+                    }
+                    inserted.tile.connection = removed.tile.connection.take();
+                }
+
+                let length_change = match cursor.mode {
+                    PistonModifyingMode::ExtendAttachment => {
+                        cursor.rod_attachment = next_index;
+                        1
+                    }
+                    PistonModifyingMode::ExtendEnd => -1,
+                    PistonModifyingMode::Shift => {
+                        cursor.rod_attachment = next_index;
+                        0
+                    }
+                };
+                cursor.rod_length += (length_change * offset.signum()) as usize;
+
+                cursor.grab_index += direction_offset;
+            }
         }
     }
 
@@ -496,7 +689,7 @@ impl Editor {
 
             tile.clear_flows();
 
-            if tile_kind.is_core() {
+            if tile_kind.contains_function(TileFunctionKind::Core) {
                 if !copy {
                     cursor.core_entity = Some(source_entity_key);
                 } else {
@@ -622,7 +815,7 @@ impl Editor {
                 destination
             };
 
-            if tile_kind.is_core() {
+            if tile_kind.contains_function(TileFunctionKind::Core) {
                 *core_entity = Some(destination);
             }
 
@@ -873,7 +1066,7 @@ impl Editor {
             origin,
         } in &cursor.entities[core_entity].inner
         {
-            if tiles.kinds[shape.tile_kind].is_core() {
+            if tiles.kinds[shape.tile_kind].contains_function(TileFunctionKind::Core) {
                 return Some((core_entity, origin));
             }
         }
@@ -976,39 +1169,179 @@ impl Editor {
     pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
-        if input == MouseButton::Left && matches!(self.cursor, Cursor::Empty) {
-            let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
-                .map(|x| x.floor() as isize);
-            let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
-                || macroquad::input::is_key_down(KeyCode::RightAlt);
-            let grab_all = macroquad::input::is_key_down(KeyCode::LeftControl)
-                || macroquad::input::is_key_down(KeyCode::RightControl);
-
-            self.grab_tile(tiles, mouse_index, copy, grab_all);
+        if !matches!(self.cursor, Cursor::Empty) {
+            return;
         }
+
+        let mouse_index = ((self.mouse_position - self.origin.coords) / TILE_SIZE_PIXELS)
+            .map(|x| x.floor() as isize);
+
+        match input {
+            MouseButton::Left => {
+                let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
+                    || macroquad::input::is_key_down(KeyCode::RightAlt);
+                let grab_all = macroquad::input::is_key_down(KeyCode::LeftControl)
+                    || macroquad::input::is_key_down(KeyCode::RightControl);
+
+                self.grab_tile(tiles, mouse_index, copy, grab_all);
+            }
+            MouseButton::Right => {
+                for (key, entity) in &self.entities {
+                    let Some(IndexedTile {
+                        tile: _,
+                        shape,
+                        origin: _,
+                    }) = entity.inner.get_tile(mouse_index)
+                    else {
+                        continue;
+                    };
+
+                    let tile_kind = &tiles.kinds[shape.tile_kind];
+
+                    if tile_kind.is_piston_rod() {
+                        self.set_piston_modifying_cursor(
+                            tiles,
+                            key,
+                            mouse_index,
+                            shape.direction,
+                            if tile_kind.contains_function(TileFunctionKind::PistonRodEnd) {
+                                PistonModifyingMode::ExtendEnd
+                            } else if tile_kind
+                                .contains_function(TileFunctionKind::PistonRodAttachment)
+                            {
+                                PistonModifyingMode::ExtendAttachment
+                            } else {
+                                PistonModifyingMode::Shift
+                            },
+                        );
+                        break;
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+
+    pub fn set_piston_modifying_cursor(
+        &mut self,
+        tiles: &TileKindSet,
+        rod_entity: EntityKey,
+        grab_index: TileIndex,
+        direction: TileDirection,
+        mode: PistonModifyingMode,
+    ) {
+        let entity = &self.entities[rod_entity];
+
+        let mut rod_attachment = grab_index;
+
+        while let Some(IndexedTile {
+            tile: _,
+            shape,
+            origin: _,
+        }) = entity.inner.get_tile(rod_attachment)
+        {
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+
+            if !tile_kind.is_piston_rod() {
+                break;
+            }
+
+            rod_attachment += direction.offset();
+        }
+
+        rod_attachment -= direction.offset();
+
+        let mut index = rod_attachment;
+        let mut rod_length = 0;
+
+        let mut ferring_entity = None;
+        let mut ferring_index = None;
+
+        while let Some(IndexedTile {
+            tile,
+            shape,
+            origin: _,
+        }) = entity.inner.get_tile(index)
+        {
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+
+            if !tile_kind.is_piston_rod() {
+                break;
+            }
+
+            if let Some(connection) = tile.connection {
+                let connection = entity.connections[connection];
+
+                if ferring_entity.is_some() || ferring_index.is_some() {
+                    return;
+                }
+
+                ferring_entity = Some(connection.target_entity);
+                ferring_index = Some(connection.target_index);
+            }
+
+            index -= direction.offset();
+            rod_length += 1;
+        }
+
+        index += direction.offset();
+
+        let (Some(ferring_entity), Some(ferring_index)) = (ferring_entity, ferring_index) else {
+            return;
+        };
+
+        self.cursor = Cursor::ModifyingPiston(PistonModifyingCursor {
+            direction,
+
+            ferring_entity,
+            ferring_index,
+
+            rod_entity,
+            rod_attachment,
+            rod_length,
+
+            grab_index,
+            mode,
+        });
     }
 
     pub fn mouse_up(&mut self, tiles: &TileKindSet, _input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position;
 
-        if let Cursor::Grabbing(cursor) = &self.cursor
-            && cursor.target_position.is_none()
-        {
-            if self.mouse_position.x - self.origin.x < -24.0 {
-                if let Some((core_entity, core_index)) = self.core_location_in_cursor(tiles) {
-                    self.reset_cursor_keeping_core(core_entity, core_index);
-                } else {
-                    self.cursor = Cursor::Empty;
+        match &self.cursor {
+            Cursor::Empty => (),
+            Cursor::Grabbing(cursor) => {
+                if cursor.target_position.is_none() {
+                    if self.mouse_position.x - self.origin.x < -24.0 {
+                        if let Some((core_entity, core_index)) = self.core_location_in_cursor(tiles)
+                        {
+                            self.reset_cursor_keeping_core(core_entity, core_index);
+                        } else {
+                            self.cursor = Cursor::Empty;
+                        }
+                    } else if self.is_cursor_valid()
+                        && let Cursor::Grabbing(cursor) = &mut self.cursor
+                    {
+                        cursor.set_target_position(
+                            self.mouse_position,
+                            cursor.get_potential_tile_position(self.mouse_position),
+                        );
+                    } else {
+                        self.return_cursor();
+                    }
                 }
-            } else if self.is_cursor_valid()
-                && let Cursor::Grabbing(cursor) = &mut self.cursor
-            {
-                cursor.set_target_position(
-                    self.mouse_position,
-                    cursor.get_potential_tile_position(self.mouse_position),
+            }
+            Cursor::ModifyingPiston(cursor) => {
+                Self::split_entity(
+                    &mut self.core_entity,
+                    &mut self.entities,
+                    tiles,
+                    cursor.rod_entity,
                 );
-            } else {
-                self.return_cursor();
+
+                self.update_connected_entities();
+
+                self.cursor = Cursor::Empty;
             }
         }
     }
@@ -1060,7 +1393,14 @@ impl Editor {
                      tile: _,
                      shape,
                      origin,
-                 }| self.can_insert_tile(origin + cursor_position.coords, *shape),
+                 }| {
+                    Self::can_insert_tile(
+                        &self.entities,
+                        self.size,
+                        origin + cursor_position.coords,
+                        *shape,
+                    )
+                },
             )
     }
 
@@ -1187,22 +1527,27 @@ impl Editor {
         }
     }
 
-    pub fn can_insert_tile(&self, origin: TileIndex, shape: EntityTileShape) -> bool {
+    pub fn can_insert_tile(
+        entities: &SlotMap<EntityKey, EntityTiles>,
+        size: Vector2<usize>,
+        origin: TileIndex,
+        shape: EntityTileShape,
+    ) -> bool {
         if let Some(bounds) = shape.bounds_hint() {
-            if !self.grid_contains_bounds(bounds.translate(origin.coords)) {
+            if !Self::grid_contains_bounds(size, bounds.translate(origin.coords)) {
                 return false;
             }
         } else {
             for offset in shape.offsets() {
                 let index = origin + offset;
 
-                if !self.grid_contains_index(index) {
+                if !Self::grid_contains_index(size, index) {
                     return false;
                 }
             }
         }
 
-        for (_, entity) in &self.entities {
+        for (_, entity) in entities {
             if !entity.inner.can_insert_tile(origin, shape) {
                 return false;
             }
@@ -1211,18 +1556,15 @@ impl Editor {
         true
     }
 
-    pub fn grid_contains_bounds(&self, bounds: TileRect) -> bool {
+    pub fn grid_contains_bounds(size: Vector2<usize>, bounds: TileRect) -> bool {
         bounds.origin.x >= 0
             && bounds.origin.y >= 0
-            && bounds.origin.x <= (self.size.x - bounds.size.x) as isize
-            && bounds.origin.y <= (self.size.y - bounds.size.y) as isize
+            && bounds.origin.x <= (size.x - bounds.size.x) as isize
+            && bounds.origin.y <= (size.y - bounds.size.y) as isize
     }
 
-    pub fn grid_contains_index(&self, index: TileIndex) -> bool {
-        index.x >= 0
-            && index.y >= 0
-            && index.x < self.size.x as isize
-            && index.y < self.size.y as isize
+    pub fn grid_contains_index(size: Vector2<usize>, index: TileIndex) -> bool {
+        index.x >= 0 && index.y >= 0 && index.x < size.x as isize && index.y < size.y as isize
     }
 
     pub fn size_pixels(&self) -> Vector2<Real> {

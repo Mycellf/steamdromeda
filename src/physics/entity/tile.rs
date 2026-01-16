@@ -1,6 +1,9 @@
 pub mod deserialize;
 
-use std::ops::{Index, IndexMut};
+use std::{
+    cell::Cell,
+    ops::{Index, IndexMut},
+};
 
 use macroquad::{
     color::Color,
@@ -64,7 +67,15 @@ impl TileKindSet {
     ) -> Option<EntityTileShape> {
         let kind = self.kinds.get(key)?;
 
-        Some(kind.tile_shape(key, direction))
+        Some(kind.get_tile_shape(key, direction))
+    }
+
+    pub fn get_tile_kind(&self, named_key: &TileKeyWithName) -> &TileKind {
+        if named_key.key.get().is_none() {
+            named_key.key.set(Some(self.names[&named_key.name]));
+        }
+
+        &self.kinds[named_key.key.get().unwrap()]
     }
 }
 
@@ -100,7 +111,7 @@ new_small_key_type! {
 impl TileKind {
     pub const DEFAULT_LAYER: u8 = 1;
 
-    pub fn tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
+    pub fn get_tile_shape(&self, key: TileKindKey, direction: TileDirection) -> EntityTileShape {
         EntityTileShape {
             tile_kind: key,
             shape_kind: self.shape.rotate_by(direction),
@@ -108,10 +119,19 @@ impl TileKind {
         }
     }
 
-    pub fn is_core(&self) -> bool {
-        self.functions
-            .iter()
-            .any(|kind| matches!(kind, TileFunctionKind::Core))
+    pub fn contains_function(&self, function: TileFunctionKind) -> bool {
+        self.functions.iter().any(|kind| kind.matches(&function))
+    }
+
+    pub fn is_piston_rod(&self) -> bool {
+        self.functions.iter().any(|kind| {
+            matches!(
+                kind,
+                TileFunctionKind::PistonRodEnd
+                    | TileFunctionKind::PistonRodMiddle
+                    | TileFunctionKind::PistonRodAttachment
+            )
+        })
     }
 
     pub fn draw(
@@ -343,7 +363,7 @@ pub enum TileElementKind {
     },
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub enum TileFunctionKind {
     Core,
     Booster {
@@ -351,6 +371,36 @@ pub enum TileFunctionKind {
         force: Real,
         direction: TileDirection,
     },
+    PistonFerring {
+        attachment: TileKeyWithName,
+        middle: TileKeyWithName,
+        end: TileKeyWithName,
+    },
+    PistonRodAttachment,
+    PistonRodMiddle,
+    PistonRodEnd,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(from = "String")]
+pub struct TileKeyWithName {
+    pub key: Cell<Option<TileKindKey>>,
+    pub name: String,
+}
+
+impl From<String> for TileKeyWithName {
+    fn from(name: String) -> Self {
+        TileKeyWithName {
+            key: Cell::new(None),
+            name,
+        }
+    }
+}
+
+impl TileFunctionKind {
+    pub fn matches(&self, rhs: &Self) -> bool {
+        std::mem::discriminant(self) == std::mem::discriminant(rhs)
+    }
 }
 
 impl TileElementKind {
@@ -557,6 +607,14 @@ impl TileMaterial {
             },
             TileMaterial::Electrum => TileMaterial::Electrum,
             TileMaterial::Steel => TileMaterial::Steel,
+        }
+    }
+
+    pub fn without_transition(self) -> Self {
+        match self {
+            TileMaterial::ElectrumCopperTransition => TileMaterial::Copper,
+            TileMaterial::ElectrumBrassTransition => TileMaterial::Brass,
+            other => other,
         }
     }
 }

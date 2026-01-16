@@ -9,6 +9,9 @@ mass = 1
 
 fluid_capacity = 10
 
+[[function]]
+kind.PistonFerring = { attachment = "piston_rod_attachment", middle = "piston_rod", end = "piston_rod_end" }
+
 [[collider]]
 min = [0, 0]
 size = [7, 1]
