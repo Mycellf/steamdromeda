@@ -1,6 +1,3 @@
-use std::ffi::OsStr;
-
-use include_dir::{Dir, include_dir};
 use macroquad::{
     color::Color,
     input::{KeyCode, MouseButton},
@@ -13,15 +10,19 @@ use nalgebra::{Point2, Vector2, point, vector};
 use crate::{
     camera::Camera,
     editor::Editor,
-    physics::{Physics, Real, entity::Entity},
+    physics::{
+        Physics, Real,
+        entity::{Entity, tile::palette::TilePalette},
+    },
 };
 
 static TILE_ATLAS: &[u8] = include_bytes!("../resources/tile_atlas.png");
-static TILES: Dir = include_dir!("steamdromeda/resources/tiles");
 
 pub struct World {
     pub camera: Camera,
     pub physics: Physics,
+
+    pub tile_palette: TilePalette,
     pub tile_atlas: Texture2D,
 
     pub editor: Editor,
@@ -36,35 +37,21 @@ pub struct World {
 }
 
 impl World {
-    pub fn new() -> Option<Self> {
-        let mut physics = Physics::new();
+    pub fn new() -> Self {
+        let physics = Physics::new();
 
-        for entry in TILES.files() {
-            if entry.path().extension() == Some(OsStr::new("toml")) {
-                match toml::de::from_str(
-                    entry
-                        .contents_utf8()
-                        .expect("Contents of toml files should be valid utf8"),
-                ) {
-                    Ok(tile) => {
-                        physics.tiles.insert(tile);
-                    }
-                    Err(error) => {
-                        println!("Error parsing {:?}:\n{error}", entry.path());
-                        return None;
-                    }
-                }
-            }
-        }
+        let tile_palette = TilePalette::default();
 
         let tile_atlas = Texture2D::from_file_with_format(TILE_ATLAS, None);
         tile_atlas.set_filter(FilterMode::Nearest);
 
-        let editor = Editor::new(&physics.tiles, point![0.0, 0.0], vector![9, 9]);
+        let editor = Editor::new(&tile_palette, point![0.0, 0.0], vector![9, 9]);
 
-        Some(Self {
+        Self {
             camera: Camera::default(),
             physics,
+
+            tile_palette,
             tile_atlas,
 
             editor,
@@ -93,15 +80,15 @@ impl World {
                 },
             )
             .unwrap(),
-        })
+        }
     }
 
     pub fn update(&mut self) {
         if !self.paused {
-            self.physics.step();
+            self.physics.step(&self.tile_palette);
         }
 
-        self.editor.step(&self.physics.tiles);
+        self.editor.step(&self.tile_palette);
         self.camera.target = self.editor.camera_center();
     }
 
@@ -113,7 +100,7 @@ impl World {
         macroquad::window::clear_background(sky_color);
 
         Entity::draw_group(
-            &self.physics.tiles,
+            &self.tile_palette,
             &self.tile_atlas,
             |_, _| Color::new(1.0, 1.0, 1.0, 1.0),
             self.debug,
@@ -126,7 +113,7 @@ impl World {
         );
 
         self.editor.draw(
-            &self.physics.tiles,
+            &self.tile_palette,
             &self.tile_atlas,
             &self.fluid_material,
             self.debug,
@@ -149,7 +136,7 @@ impl World {
             KeyCode::P => {
                 if macroquad::input::is_key_down(KeyCode::LeftShift) {
                     self.paused = true;
-                    self.physics.step();
+                    self.physics.step(&self.tile_palette);
                 } else {
                     self.paused ^= true;
                 }
@@ -200,12 +187,12 @@ impl World {
 
     pub fn mouse_down(&mut self, input: MouseButton, position: Point2<f64>) {
         if !self.paused && macroquad::input::is_mouse_button_down(input) {
-            self.editor.mouse_down(&self.physics.tiles, input, position);
+            self.editor.mouse_down(&self.tile_palette, input, position);
         }
     }
 
     pub fn mouse_up(&mut self, input: MouseButton, position: Point2<f64>) {
-        self.editor.mouse_up(&self.physics.tiles, input, position);
+        self.editor.mouse_up(&self.tile_palette, input, position);
     }
 
     pub fn mouse_moved(&mut self, position: Point2<f64>, _delta: Vector2<f64>) {

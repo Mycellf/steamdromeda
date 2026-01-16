@@ -9,7 +9,7 @@ use slotmap::SlotMap;
 use crate::{
     UPDATE_DT,
     physics::{
-        entity::{Entity, EntityKey, EntityKind, tile::TileKindSet},
+        entity::{Entity, EntityKey, EntityKind, tile::palette::TilePalette},
         rapier_info::RapierInfo,
     },
 };
@@ -24,8 +24,6 @@ pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
 pub struct Physics {
     pub entities: SlotMap<EntityKey, Entity>,
     pub rapier: RapierInfo,
-
-    pub tiles: TileKindSet,
 }
 
 impl Physics {
@@ -44,14 +42,12 @@ impl Physics {
                 },
                 GRAVITY,
             ),
-
-            tiles: TileKindSet::default(),
         }
     }
 
-    pub fn step(&mut self) {
+    pub fn step(&mut self, tiles: &TilePalette) {
         for (_, entity) in &mut self.entities {
-            entity.step_before(&mut self.rapier, &self.tiles);
+            entity.step_before(&mut self.rapier, tiles);
         }
 
         self.rapier.step();
@@ -59,7 +55,7 @@ impl Physics {
         self.update_display_positions();
 
         for (_, entity) in &mut self.entities {
-            entity.step_after(&mut self.rapier, &self.tiles);
+            entity.step_after(&mut self.rapier, tiles);
         }
     }
 

@@ -16,11 +16,11 @@ use small_slot_map::{ReuseEmptySlots, SmallSlotMap, new_small_key_type};
 use crate::{
     UPDATES_PER_SECOND,
     physics::{
-        PIXELS_PER_METER, Real, TILE_SIZE_PIXELS, TileKindSet,
+        PIXELS_PER_METER, Real, TILE_SIZE_PIXELS,
         bounding_box::BoundingBox,
         entity::tile::{
             EntityTileData, EntityTileShape, TileConnection, TileDirection, TileElement,
-            TileElementKind, TileFunctionKind,
+            TileElementKind, TileFunctionKind, palette::TilePalette,
         },
         rapier_info::RapierInfo,
     },
@@ -55,7 +55,7 @@ pub enum EntityKind {
 impl Entity {
     /// It's ok to pass `EntityKey::null()` as it's simply passed back to the color function
     pub fn draw_group<'a>(
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         tile_atlas: &Texture2D,
         mut color: impl FnMut(EntityKey, &EntityTiles) -> Color,
         debug: bool,
@@ -124,7 +124,7 @@ impl Entity {
         }
     }
 
-    pub fn step_before(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
+    pub fn step_before(&mut self, rapier: &mut RapierInfo, tiles: &TilePalette) {
         let rigid_body = &mut rapier.rigid_bodies[self.rigid_body];
 
         rigid_body.reset_forces(false);
@@ -239,9 +239,9 @@ impl Entity {
         }
     }
 
-    pub fn step_after(&mut self, _rapier: &mut RapierInfo, _tiles: &TileKindSet) {}
+    pub fn step_after(&mut self, _rapier: &mut RapierInfo, _tiles: &TilePalette) {}
 
-    pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TileKindSet) {
+    pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TilePalette) {
         let mut shapes = Vec::new();
         self.mass = 0.0;
 
@@ -370,7 +370,7 @@ pub struct EntityTiles {
 impl EntityTiles {
     pub fn get_tile_connection(
         &self,
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         direction: TileDirection,
         index: TileIndex,
     ) -> Option<TileConnection> {
@@ -390,7 +390,7 @@ impl EntityTiles {
 
     pub fn draw(
         &self,
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         tile_atlas: &Texture2D,
         debug: bool,
         layer: u8,
@@ -572,7 +572,7 @@ impl EntityTiles {
         rotated
     }
 
-    pub fn update_flows(&mut self, tiles: &TileKindSet) {
+    pub fn update_flows(&mut self, tiles: &TilePalette) {
         for IndexedTileMut { tile, .. } in &mut self.inner {
             tile.clear_flows();
         }

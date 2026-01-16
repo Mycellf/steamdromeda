@@ -96,7 +96,7 @@ impl State {
         Some(State {
             fullscreen: START_IN_FULLSCREEN,
 
-            world: World::new()?,
+            world: World::new(),
             update_time: 0.0,
         })
     }

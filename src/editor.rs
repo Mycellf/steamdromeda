@@ -21,7 +21,7 @@ use crate::{
             Entity, EntityConnection, EntityKey, EntityTiles,
             tile::{
                 EntityTileData, EntityTileShape, TileConnection, TileDirection, TileFunctionKind,
-                TileKindSet, TileMaterial,
+                TileMaterial, palette::TilePalette,
             },
         },
     },
@@ -143,7 +143,7 @@ pub enum PistonModifyingMode {
 }
 
 impl Editor {
-    pub fn new(tiles: &TileKindSet, origin: Point2<Real>, size: Vector2<usize>) -> Self {
+    pub fn new(tiles: &TilePalette, origin: Point2<Real>, size: Vector2<usize>) -> Self {
         let mut new = Self {
             origin,
             size,
@@ -161,7 +161,7 @@ impl Editor {
         new
     }
 
-    pub fn step(&mut self, tiles: &TileKindSet) {
+    pub fn step(&mut self, tiles: &TilePalette) {
         if let Cursor::Grabbing(cursor) = &mut self.cursor
             && cursor.target_position.is_some()
         {
@@ -361,7 +361,7 @@ impl Editor {
         }
     }
 
-    pub fn add_test_tiles(&mut self, tiles: &TileKindSet) {
+    pub fn add_test_tiles(&mut self, tiles: &TilePalette) {
         let mut core_entity = EntityTiles::default();
 
         for (position, name) in [(point![4, 4], "core")] {
@@ -483,7 +483,7 @@ impl Editor {
         self.update_connected_entities();
     }
 
-    pub fn place_cursor(&mut self, tiles: &TileKindSet) {
+    pub fn place_cursor(&mut self, tiles: &TilePalette) {
         let Cursor::Grabbing(mut cursor) = self.cursor.take() else {
             unreachable!("cursor should be Grabbing");
         };
@@ -561,7 +561,7 @@ impl Editor {
 
     /// Assumes that the entities don't overlap, will panic if they do
     pub fn merge_entities(
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         source_offset: TileIndex,
         mut source_entity: EntityTiles,
         destination_entity: &mut EntityTiles,
@@ -595,7 +595,7 @@ impl Editor {
         destination_entity.update_flows(tiles);
     }
 
-    pub fn grab_tile(&mut self, tiles: &TileKindSet, index: TileIndex, copy: bool, grab_all: bool) {
+    pub fn grab_tile(&mut self, tiles: &TilePalette, index: TileIndex, copy: bool, grab_all: bool) {
         if !matches!(self.cursor, Cursor::Empty) {
             return;
         }
@@ -760,7 +760,7 @@ impl Editor {
     pub fn split_entity(
         core_entity: &mut Option<EntityKey>,
         entities: &mut SlotMap<EntityKey, EntityTiles>,
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         key: EntityKey,
     ) -> Vec<EntityKey> {
         let mut destinations = TileGrid::<Option<EntityKey>>::default();
@@ -900,7 +900,7 @@ impl Editor {
     /// Assumes that the cursor is valid
     pub fn get_cursor_connections(
         &self,
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         cursor: &GrabbingCursor,
         get_all: bool,
     ) -> SecondaryMap<EntityKey, Vec<EntityKey>> {
@@ -1013,7 +1013,7 @@ impl Editor {
     }
 
     pub fn entities_connect(
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         source: &EntityTiles,
         target: &EntityTiles,
     ) -> bool {
@@ -1092,7 +1092,7 @@ impl Editor {
 
     pub fn core_location_in_cursor(
         &mut self,
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
     ) -> Option<(EntityKey, TileIndex)> {
         let Cursor::Grabbing(cursor) = &mut self.cursor else {
             return None;
@@ -1182,7 +1182,7 @@ impl Editor {
         }
     }
 
-    pub fn update_tile_materias(&mut self, tiles: &TileKindSet) {
+    pub fn update_tile_materias(&mut self, tiles: &TilePalette) {
         for key in self.connected.keys() {
             let (target_material, source_material) = if Some(key) == self.core_entity {
                 (TileMaterial::Copper, TileMaterial::Brass)
@@ -1208,7 +1208,7 @@ impl Editor {
         }
     }
 
-    pub fn get_hovered_entity(&self, tiles: &TileKindSet) -> Option<EntityKey> {
+    pub fn get_hovered_entity(&self, tiles: &TilePalette) -> Option<EntityKey> {
         let mouse_index = (self.mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
 
         if let Some((mut source, entity)) = self
@@ -1255,7 +1255,7 @@ impl Editor {
         None
     }
 
-    pub fn mouse_down(&mut self, tiles: &TileKindSet, input: MouseButton, position: Point2<Real>) {
+    pub fn mouse_down(&mut self, tiles: &TilePalette, input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position - self.origin.coords;
 
         if !matches!(self.cursor, Cursor::Empty) {
@@ -1320,7 +1320,7 @@ impl Editor {
 
     pub fn set_piston_modifying_cursor(
         &mut self,
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         rod_entity: EntityKey,
         grab_index: TileIndex,
         direction: TileDirection,
@@ -1401,7 +1401,7 @@ impl Editor {
         });
     }
 
-    pub fn mouse_up(&mut self, tiles: &TileKindSet, _input: MouseButton, position: Point2<Real>) {
+    pub fn mouse_up(&mut self, tiles: &TilePalette, _input: MouseButton, position: Point2<Real>) {
         self.mouse_position = position - self.origin.coords;
 
         match &self.cursor {
@@ -1533,7 +1533,7 @@ impl Editor {
 
     pub fn draw(
         &self,
-        tiles: &TileKindSet,
+        tiles: &TilePalette,
         tile_atlas: &Texture2D,
         fluid_material: &Material,
         debug: bool,

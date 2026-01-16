@@ -9,9 +9,9 @@ use slotmap::Key;
 use crate::physics::{
     Real,
     entity::tile::{
-        GroupKey, PalettePlacement, TileConnection, TileConnectionSet, TileDirectionSet,
-        TileElement, TileElementKind, TileFunctionKind, TileKind, TileMaterial, TileMaterialSet,
-        TileShapeKind,
+        GroupKey, TileConnection, TileConnectionSet, TileDirectionSet, TileElement,
+        TileElementKind, TileFunctionKind, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
+        palette::PalettePlacement,
     },
 };
 
