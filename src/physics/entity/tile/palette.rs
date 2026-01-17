@@ -83,7 +83,10 @@ impl TilePalette {
 
         let name = tile_kind.name.clone();
         let key = self.kinds.insert(tile_kind);
-        self.names.insert(name, key);
+        assert!(
+            self.names.insert(name.clone(), key).is_none(),
+            "duplicate tile name {name:?}",
+        );
 
         if let Some((group_key, sort)) = palette {
             let occupants = &mut self.groups[group_key].occupants;

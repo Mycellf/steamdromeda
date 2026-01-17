@@ -1,0 +1,24 @@
+name = "infinite_steam_source"
+display = "Infinite Steam Source"
+shape = "Rect1x1"
+
+texture.origin = [176, 0]
+
+materials = ["Copper", "Brass", "Electrum"]
+mass = 1.0
+
+fluid_capacity = 200
+
+[[function]]
+kind.InfiniteFluidSource = { fluid = "Steam" }
+
+[[collider]]
+min = [0, 0]
+size = [8, 8]
+
+[[connections]]
+tile = [0, 0]
+right = "Fluid"
+up = "Fluid"
+left = "Fluid"
+down = "Fluid"

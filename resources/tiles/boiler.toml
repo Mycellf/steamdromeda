@@ -1,0 +1,32 @@
+name = "boiler"
+display = "Boiler"
+shape = "Rect1x1"
+
+palette.group = "tanks"
+palette.sort = 20
+
+texture.origin = [168, 0]
+
+materials = ["Copper", "Brass", "Electrum"]
+mass = 1.5
+
+fluid_capacity = 40
+alternate_fluid_capacity = 40
+
+[[function]]
+kind.Boiler = { min_temp = 373, heat_consumption = 5, input = "Water", input_speed = 1, product = "Steam", product_speed = 5 }
+
+[[collider]]
+min = [0, 0]
+size = [7, 8]
+
+[[collider]]
+min = [1, 1]
+size = [7, 6]
+
+[[connections]]
+tile = [0, 0]
+right = "AlternateFluid"
+up = "Generic"
+left = "Fluid"
+down = "Generic"

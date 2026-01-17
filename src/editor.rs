@@ -520,6 +520,10 @@ impl Editor {
             (point![0, 6], "corner_pipe"),
             (point![1, 8], "hull"),
             (point![2, 7], "heater"),
+            (point![4, 7], "boiler"),
+            (point![5, 7], "infinite_steam_source"),
+            (point![6, 7], "infinite_water_source"),
+            (point![7, 7], "infinite_fuel_source"),
         ] {
             palette_entity
                 .inner

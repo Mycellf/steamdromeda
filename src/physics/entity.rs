@@ -202,6 +202,19 @@ impl Entity {
                             tile.temperature = tile.temperature.saturating_add(*heat);
                         }
                     }
+                    TileFunctionKind::Boiler { .. } => {}
+                    &TileFunctionKind::InfiniteFluidSource { fluid } => {
+                        for flow_key in tile.fluids.into_iter().flatten() {
+                            let flow = &mut self.tiles.flows[flow_key];
+                            if flow.fluid_amount == 0 {
+                                flow.fluid_kind = Some(fluid);
+                            }
+
+                            if flow.fluid_kind == Some(fluid) {
+                                flow.fluid_amount = flow.fluid_capacity;
+                            }
+                        }
+                    }
                 }
             }
 
@@ -761,23 +774,12 @@ impl EntityTiles {
             let flow: Option<(FlowKey, TileDirection)> = flow;
 
             for (i, fluid_data) in tile.fluids.iter_mut().enumerate() {
-                if tile_kind.fluid_capacity[i] == 0 {
-                    continue;
-                }
-
-                if fluid_data.flow.is_some() {
+                if tile_kind.fluid_capacity[i] == 0 || fluid_data.is_some() {
                     continue;
                 }
 
                 let flow = if let Some((source_flow, source_direction)) = flow {
                     let source_flow_data = &mut self.flows[source_flow];
-
-                    if source_flow_data.fluid_kind != fluid_data.fluid_kind
-                        && source_flow_data.fluid_kind.is_some()
-                        && fluid_data.fluid_kind.is_some()
-                    {
-                        continue;
-                    }
 
                     let connection_index = source_index;
                     let connection_direction = source_direction.flip();
@@ -800,23 +802,20 @@ impl EntityTiles {
                         continue;
                     }
 
-                    source_flow_data.fluid_kind =
-                        source_flow_data.fluid_kind.or(fluid_data.fluid_kind);
-                    source_flow_data.fluid_amount += fluid_data.fluid_amount as u32;
                     source_flow_data.fluid_capacity += tile_kind.fluid_capacity[i] as u32;
                     source_flow_data.connected_tiles += 1;
 
                     source_flow
                 } else {
                     self.flows.insert(Flow {
-                        fluid_kind: fluid_data.fluid_kind,
-                        fluid_amount: fluid_data.fluid_amount as u32,
+                        fluid_kind: None,
+                        fluid_amount: 0,
                         fluid_capacity: tile_kind.fluid_capacity[i] as u32,
                         connected_tiles: 1,
                     })
                 };
 
-                fluid_data.flow = Some(flow);
+                *fluid_data = Some(flow);
 
                 for (index, &connection) in &tile_kind.connections[shape.direction].inner {
                     let index = index + (origin.coords + shape.shape_kind.offset());

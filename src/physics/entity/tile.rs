@@ -163,7 +163,7 @@ impl TileKind {
                     continue;
                 }
 
-                let Some(flow_key) = fluids[i].flow else {
+                let Some(flow_key) = fluids[i] else {
                     continue;
                 };
                 let flow = &flows[flow_key];
@@ -344,6 +344,17 @@ pub enum TileFunctionKind {
         fuel: FluidKind,
         heat: u16,
     },
+    Boiler {
+        min_temp: u16,
+        heat_consumption: u16,
+        input: FluidKind,
+        input_speed: u32,
+        product: FluidKind,
+        product_speed: u32,
+    },
+    InfiniteFluidSource {
+        fluid: FluidKind,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -417,16 +428,8 @@ pub struct EntityTileData {
     pub animation_state: u32,
     pub collider_start: u16,
 
-    pub fluids: [TileFluidData; 2],
+    pub fluids: [Option<FlowKey>; 2],
     pub connection: Option<EntityConnectionKey>,
-}
-
-#[derive(Clone, Copy, Default, Debug)]
-pub struct TileFluidData {
-    /// This will only be updated in the event that a flow is removed at runtime.
-    pub fluid_amount: u8,
-    pub fluid_kind: Option<FluidKind>,
-    pub flow: Option<FlowKey>,
 }
 
 impl EntityTileData {
@@ -443,9 +446,7 @@ impl EntityTileData {
     }
 
     pub fn clear_flows(&mut self) {
-        for fluid_data in &mut self.fluids {
-            fluid_data.flow = None;
-        }
+        self.fluids = [None; 2];
     }
 
     pub fn get_animation_state(&self, start: u8, bits: u8) -> u32 {

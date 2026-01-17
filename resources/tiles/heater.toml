@@ -3,7 +3,7 @@ display = "Heater"
 shape = "Rect2x1"
 
 palette.group = "tanks"
-palette.sort = 20
+palette.sort = 30
 
 texture.origin = [152, 0]
 
@@ -16,12 +16,12 @@ fluid_capacity = 40
 kind.Heater = { fuel = "Steam", heat = 128 }
 
 [[collider]]
-min = [0, 0]
-size = [16, 8]
+min = [1, 0]
+size = [14, 8]
 
 [[collider]]
-min = [1, 1]
-size = [10, 6]
+min = [0, 1]
+size = [16, 6]
 
 [[connections]]
 tile = [0, 0]
