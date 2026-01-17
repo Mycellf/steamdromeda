@@ -158,9 +158,8 @@ impl TileKind {
         if let Some(flows) = draw_fluids {
             for i in 0..2 {
                 let capacity = self.fluid_capacity[i];
-                let amount = fluids[i].fluid_amount;
 
-                if capacity == 0 || amount == 0 {
+                if capacity == 0 {
                     continue;
                 }
 
@@ -169,11 +168,18 @@ impl TileKind {
                 };
                 let flow = &flows[flow_key];
 
+                if flow.fluid_amount == 0 {
+                    continue;
+                }
+
                 draw_texture(
                     self.fluid_textures_start + i as u8,
                     Color {
-                        a: flow.fluid_amount as f32 / flow.fluid_capacity as f32,
-                        ..flow.fluid_kind.unwrap_or(Fluid::Steam).color()
+                        a: (flow.fluid_amount as f32
+                            / flow.connected_tiles as f32
+                            / capacity as f32)
+                            .min(1.0),
+                        ..flow.fluid_kind.unwrap_or(FluidKind::Steam).color()
                     },
                     index,
                 );
