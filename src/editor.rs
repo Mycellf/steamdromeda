@@ -413,7 +413,7 @@ impl Editor {
                 changes.insert(key, new_key);
 
                 Entity::new(
-                    key,
+                    new_key,
                     rapier,
                     tiles,
                     EntityKind::Dynamic,
