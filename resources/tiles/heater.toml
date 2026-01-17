@@ -1,0 +1,36 @@
+name = "heater"
+display = "Heater"
+shape = "Rect2x1"
+
+palette.group = "tanks"
+palette.sort = 20
+
+texture.origin = [152, 0]
+
+materials = ["Copper", "Brass", "Electrum"]
+mass = 4
+
+fluid_capacity = 40
+
+[[function]]
+kind.Heater = { fuel = "Steam", heat = 128 }
+
+[[collider]]
+min = [0, 0]
+size = [16, 8]
+
+[[collider]]
+min = [1, 1]
+size = [10, 6]
+
+[[connections]]
+tile = [0, 0]
+up = "Generic"
+left = "Fluid"
+down = "Generic"
+
+[[connections]]
+tile = [1, 0]
+right = "Fluid"
+up = "Generic"
+down = "Generic"

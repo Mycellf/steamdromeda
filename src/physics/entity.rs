@@ -12,6 +12,7 @@ use rapier2d_f64::prelude::{
     ColliderBuilder, ColliderHandle, MassProperties, RigidBodyBuilder, RigidBodyHandle,
     RigidBodyType, SharedShape,
 };
+use serde::Deserialize;
 use slotmap::{SecondaryMap, new_key_type};
 use small_slot_map::{ReuseEmptySlots, SmallSlotMap, new_small_key_type};
 
@@ -30,7 +31,7 @@ use crate::{
 
 pub const TEMPERATURE_UNITS_PER_KELVIN: u16 = 128;
 
-pub const TEMPERATURE_TRANSFER_DIVIDEND: u16 = 256;
+pub const TEMPERATURE_TRANSFER_DIVIDEND: u16 = 196;
 
 pub const TEMPERATURE_DECAY_NUMERATOR: u16 = TEMPERATURE_DECAY_DENOMINATOR - 1;
 pub const TEMPERATURE_DECAY_DENOMINATOR: u16 = 32 * TEMPERATURE_UNITS_PER_KELVIN;
@@ -173,6 +174,7 @@ impl Entity {
                     TileFunctionKind::Booster {
                         force,
                         direction: function_direction,
+                        fuel,
                         heat,
                     } => {
                         let direction = function_direction.rotate_by(*tile_direction);
@@ -194,6 +196,12 @@ impl Entity {
                     TileFunctionKind::PistonRodAttachment => (),
                     TileFunctionKind::PistonRodMiddle => (),
                     TileFunctionKind::PistonRodEnd => (),
+                    TileFunctionKind::Heater { fuel, heat } => {
+                        if macroquad::input::is_key_down(KeyCode::E) {
+                            active = true;
+                            tile.temperature = tile.temperature.saturating_add(*heat);
+                        }
+                    }
                 }
             }
 
@@ -848,28 +856,28 @@ fn mul_colors(lhs: Color, rhs: Color) -> Color {
     Color::new(lhs.r * rhs.r, lhs.g * rhs.g, lhs.b * rhs.b, lhs.a * rhs.a)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Fluid {
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Debug)]
+pub enum FluidKind {
     Steam,
     Water,
     Fuel,
     Flux,
 }
 
-impl Fluid {
+impl FluidKind {
     pub fn color(self) -> Color {
         match self {
-            Fluid::Steam => Color::new(1.0, 1.0, 1.0, 1.0),
-            Fluid::Water => Color::new(0.5, 0.766, 1.0, 1.0),
-            Fluid::Fuel => Color::new(1.0, 0.586, 0.193, 1.0),
-            Fluid::Flux => Color::new(0.0, 0.0, 1.0, 1.0),
+            FluidKind::Steam => Color::new(1.0, 1.0, 1.0, 1.0),
+            FluidKind::Water => Color::new(0.5, 0.766, 1.0, 1.0),
+            FluidKind::Fuel => Color::new(1.0, 0.586, 0.193, 1.0),
+            FluidKind::Flux => Color::new(0.0, 0.0, 1.0, 1.0),
         }
     }
 }
 
 #[derive(Clone, Debug)]
 pub struct Flow {
-    pub fluid_kind: Option<Fluid>,
+    pub fluid_kind: Option<FluidKind>,
     pub fluid_amount: u32,
     pub fluid_capacity: u32,
     pub connected_tiles: u32,

@@ -519,6 +519,7 @@ impl Editor {
             (point![0, 8], "straight_pipe"),
             (point![0, 6], "corner_pipe"),
             (point![1, 8], "hull"),
+            (point![2, 7], "heater"),
         ] {
             palette_entity
                 .inner

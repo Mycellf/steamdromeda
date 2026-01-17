@@ -26,7 +26,7 @@ use crate::physics::{
     Real, TILE_SIZE_PIXELS,
     bounding_box::BoundingBox,
     entity::{
-        EntityConnectionKey, Flow, FlowKey, Fluid, TEMPERATURE_UNITS_PER_KELVIN,
+        EntityConnectionKey, Flow, FlowKey, FluidKind, TEMPERATURE_UNITS_PER_KELVIN,
         tile::palette::{GroupKey, PalettePlacement},
     },
 };
@@ -329,6 +329,7 @@ pub enum TileFunctionKind {
         /// Units = N
         force: Real,
         direction: TileDirection,
+        fuel: FluidKind,
         heat: u16,
     },
     PistonFerring {
@@ -339,6 +340,10 @@ pub enum TileFunctionKind {
     PistonRodAttachment,
     PistonRodMiddle,
     PistonRodEnd,
+    Heater {
+        fuel: FluidKind,
+        heat: u16,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -420,7 +425,7 @@ pub struct EntityTileData {
 pub struct TileFluidData {
     /// This will only be updated in the event that a flow is removed at runtime.
     pub fluid_amount: u8,
-    pub fluid_kind: Option<Fluid>,
+    pub fluid_kind: Option<FluidKind>,
     pub flow: Option<FlowKey>,
 }
 
