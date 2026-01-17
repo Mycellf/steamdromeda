@@ -589,7 +589,7 @@ impl EntityTiles {
                     *shape_data,
                     color,
                     debug && layer != 3,
-                    layer == 3,
+                    (layer == 3).then_some(&self.flows),
                     origin,
                 );
             }
@@ -854,6 +854,17 @@ pub enum Fluid {
     Water,
     Fuel,
     Flux,
+}
+
+impl Fluid {
+    pub fn color(self) -> Color {
+        match self {
+            Fluid::Steam => Color::new(1.0, 1.0, 1.0, 1.0),
+            Fluid::Water => Color::new(0.5, 0.766, 1.0, 1.0),
+            Fluid::Fuel => Color::new(1.0, 0.586, 0.193, 1.0),
+            Fluid::Flux => Color::new(0.0, 0.0, 1.0, 1.0),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

@@ -20,26 +20,16 @@ use miscellaneous_grids::{
 use nalgebra::{Isometry2, Point2, Scalar, UnitComplex, Vector2, point, vector};
 use rapier2d_f64::prelude::Cuboid;
 use serde::Deserialize;
-use small_slot_map::new_small_key_type;
+use small_slot_map::{ReuseEmptySlots, SmallSlotMap, new_small_key_type};
 
 use crate::physics::{
     Real, TILE_SIZE_PIXELS,
     bounding_box::BoundingBox,
     entity::{
-        EntityConnectionKey, FlowKey, Fluid, TEMPERATURE_UNITS_PER_KELVIN,
+        EntityConnectionKey, Flow, FlowKey, Fluid, TEMPERATURE_UNITS_PER_KELVIN,
         tile::palette::{GroupKey, PalettePlacement},
     },
 };
-
-pub const FLOW_COLORS: [Color; 7] = [
-    Color::new(1.0, 1.0, 1.0, 1.0),
-    Color::new(1.0, 0.0, 1.0, 1.0),
-    Color::new(0.0, 0.0, 1.0, 1.0),
-    Color::new(0.0, 1.0, 1.0, 1.0),
-    Color::new(0.0, 1.0, 0.0, 1.0),
-    Color::new(1.0, 1.0, 0.0, 1.0),
-    Color::new(1.0, 0.0, 0.0, 1.0),
-];
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(try_from = "deserialize::TileKindDeserialize")]
@@ -112,7 +102,7 @@ impl TileKind {
         }: EntityTileShape,
         color: Color,
         debug: bool,
-        draw_fluids: bool,
+        draw_fluids: Option<&SmallSlotMap<FlowKey, Flow, ReuseEmptySlots>>,
         index: TileIndex,
     ) {
         let collider = &self.colliders;
@@ -165,7 +155,7 @@ impl TileKind {
             );
         };
 
-        if draw_fluids {
+        if let Some(flows) = draw_fluids {
             for i in 0..2 {
                 let capacity = self.fluid_capacity[i];
                 let amount = fluids[i].fluid_amount;
@@ -174,17 +164,16 @@ impl TileKind {
                     continue;
                 }
 
-                let Some(flow) = fluids[i].flow else { continue };
-
-                // TODO: Select color by fluid kind
-                let flow_color_index = (flow.0.get() - 1) as usize % FLOW_COLORS.len();
-                let fluid_color = FLOW_COLORS[flow_color_index];
+                let Some(flow_key) = fluids[i].flow else {
+                    continue;
+                };
+                let flow = &flows[flow_key];
 
                 draw_texture(
                     self.fluid_textures_start + i as u8,
                     Color {
-                        a: amount as f32 / capacity as f32,
-                        ..fluid_color
+                        a: flow.fluid_amount as f32 / flow.fluid_capacity as f32,
+                        ..flow.fluid_kind.unwrap_or(Fluid::Steam).color()
                     },
                     index,
                 );
