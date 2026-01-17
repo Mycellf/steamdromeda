@@ -186,6 +186,7 @@ impl Physics {
 
         while let Some(key) = stack.pop() {
             if let Some(entity) = self.entities.remove(key) {
+                self.rapier.remove(entity.rigid_body, true);
                 for connection in entity.tiles.connections {
                     stack.push(connection.target_entity);
                 }
