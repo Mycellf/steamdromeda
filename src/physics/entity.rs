@@ -33,7 +33,9 @@ pub const MINIMUM_COMPUTED_TEMPERATURE: u16 = 32;
 pub const TEMPERATURE_TRANSFER_DIVIDEND: u16 = 64;
 
 pub const TEMPERATURE_DECAY_NUMERATOR: u16 = TEMPERATURE_DECAY_DENOMINATOR - 1;
-pub const TEMPERATURE_DECAY_DENOMINATOR: u16 = 256 * TEMPERATURE_UNITS_PER_KELVIN;
+pub const TEMPERATURE_DECAY_DENOMINATOR: u16 = 32 * TEMPERATURE_UNITS_PER_KELVIN;
+pub const TEMPERATURE_DECAY_TARGET: u16 =
+    (22315 * TEMPERATURE_UNITS_PER_KELVIN as u32 / 100) as u16;
 
 #[derive(Debug)]
 pub struct Entity {
@@ -300,7 +302,7 @@ impl Entity {
                         .expect("tile should be present as it has a connection");
 
                     let temperature_difference =
-                        other_tile.temperature as i16 - tile.temperature as i16;
+                        other_tile.temperature as i32 - tile.temperature as i32;
 
                     if temperature_difference > 0 && tile.temperature < MINIMUM_COMPUTED_TEMPERATURE
                         || temperature_difference < 0
@@ -308,16 +310,18 @@ impl Entity {
                     {
                     }
 
-                    let transfer = temperature_difference / TEMPERATURE_TRANSFER_DIVIDEND as i16;
+                    let transfer =
+                        (temperature_difference / TEMPERATURE_TRANSFER_DIVIDEND as i32) as i16;
 
                     new_temperature = new_temperature.saturating_add_signed(transfer);
                 }
             }
 
             if !matches!(tile.material, TileMaterial::Steel) {
-                new_temperature = (new_temperature as u32 * TEMPERATURE_DECAY_NUMERATOR as u32
-                    / TEMPERATURE_DECAY_DENOMINATOR as u32)
-                    as u16;
+                new_temperature = ((new_temperature as i32 - TEMPERATURE_DECAY_TARGET as i32)
+                    * TEMPERATURE_DECAY_NUMERATOR as i32
+                    / TEMPERATURE_DECAY_DENOMINATOR as i32
+                    + TEMPERATURE_DECAY_TARGET as i32) as u16;
             }
 
             if new_temperature != tile.temperature {
