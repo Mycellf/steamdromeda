@@ -2,6 +2,7 @@ pub mod bounding_box;
 pub mod entity;
 pub mod rapier_info;
 
+use miscellaneous_grids::multi_tile_grid::IndexedTileMut;
 use nalgebra::{Point2, Vector2, vector};
 use rapier2d_f64::prelude::IntegrationParameters;
 use slotmap::SlotMap;
@@ -18,7 +19,7 @@ pub type Real = f64;
 
 pub const PIXELS_PER_METER: Real = TILE_SIZE_PIXELS;
 pub const TILE_SIZE_PIXELS: Real = 8.0;
-pub const COLLIDER_PADDING: Real = 0.01;
+pub const COLLIDER_PADDING: Real = 0.001;
 
 pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
 
@@ -49,11 +50,11 @@ impl Physics {
 
         self.rapier.step();
 
+        self.update_display_positions(root_entity);
+
         for (_, entity) in &mut self.entities {
             entity.step_after(&mut self.rapier, tiles);
         }
-
-        self.update_display_positions(root_entity);
     }
 
     pub fn update_display_positions(&mut self, root_entity: Option<EntityKey>) {
@@ -99,7 +100,7 @@ impl Physics {
 
         let contact_pairs = self.rapier.narrow_phase.contact_pairs().collect::<Vec<_>>();
 
-        for _ in 0..10 {
+        for i in 0..10 {
             let mut contact_pairs = contact_pairs.clone();
             while !contact_pairs.is_empty() {
                 let contact_pair = contact_pairs
@@ -139,6 +140,39 @@ impl Physics {
                 else {
                     continue;
                 };
+
+                if i == 0 {
+                    for manifold in &contact_pair.manifolds {
+                        let origin_1 = entity_1.collider_tiles[manifold.subshape1 as usize];
+                        let origin_2 = entity_2.collider_tiles[manifold.subshape2 as usize];
+
+                        let IndexedTileMut {
+                            tile: tile_1,
+                            shape: _,
+                            origin: _,
+                        } = entity_1
+                            .tiles
+                            .inner
+                            .get_tile_mut(origin_1)
+                            .expect("tile should be present");
+
+                        let IndexedTileMut {
+                            tile: tile_2,
+                            shape: _,
+                            origin: _,
+                        } = entity_2
+                            .tiles
+                            .inner
+                            .get_tile_mut(origin_2)
+                            .expect("tile should be present");
+
+                        let transfer =
+                            Entity::thermal_transfer(tile_2.temperature, tile_1.temperature);
+
+                        tile_1.temperature = tile_1.temperature.saturating_add_signed(transfer);
+                        tile_2.temperature = tile_2.temperature.saturating_sub_signed(transfer);
+                    }
+                }
 
                 if entity_1.kind == EntityKind::Fixed || entity_2.kind == EntityKind::Fixed {
                     continue;
