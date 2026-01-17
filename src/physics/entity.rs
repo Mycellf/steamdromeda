@@ -942,8 +942,8 @@ impl FluidKind {
     pub fn color(self) -> Color {
         match self {
             FluidKind::Steam => Color::new(1.0, 1.0, 1.0, 1.0),
-            FluidKind::Water => Color::new(0.5, 0.766, 1.0, 1.0),
-            FluidKind::Fuel => Color::new(1.0, 0.586, 0.193, 1.0),
+            FluidKind::Water => Color::new(0.0, 0.357, 0.71, 1.0),
+            FluidKind::Fuel => Color::new(1.0, 0.229, 0.114, 1.0),
             FluidKind::Flux => Color::new(0.0, 0.0, 1.0, 1.0),
         }
     }
