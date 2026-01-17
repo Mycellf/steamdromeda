@@ -422,6 +422,7 @@ pub struct EntityTileData {
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct TileFluidData {
+    /// This will only be updated in the event that a flow is removed at runtime.
     pub fluid_amount: u8,
     pub fluid_kind: Option<Fluid>,
     pub flow: Option<FlowKey>,

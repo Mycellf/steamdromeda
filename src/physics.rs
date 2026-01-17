@@ -18,6 +18,7 @@ pub type Real = f64;
 
 pub const PIXELS_PER_METER: Real = TILE_SIZE_PIXELS;
 pub const TILE_SIZE_PIXELS: Real = 8.0;
+pub const COLLIDER_PADDING: Real = 0.01;
 
 pub const GRAVITY: Vector2<Real> = vector![0.0, -9.8 * PIXELS_PER_METER];
 

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use slotmap::Key;
 
 use crate::physics::{
-    Real,
+    COLLIDER_PADDING, Real,
     entity::tile::{
         GroupKey, TileConnection, TileConnectionSet, TileDirectionSet, TileElement,
         TileElementKind, TileFunctionKind, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
@@ -193,7 +193,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         let mut colliders = Vec::with_capacity(deserialized.colliders.len());
 
         for collider in deserialized.colliders {
-            let Some(entry) = collider.into_cuboid() else {
+            let Some(entry) = collider.into_cuboid_with_padding(-COLLIDER_PADDING) else {
                 return Err(TileKindDeserializeError::InvalidColliderSize(collider.size));
             };
             colliders.push(entry);
@@ -315,5 +315,14 @@ impl ColliderDeserialize {
         } else {
             None
         }
+    }
+
+    pub fn into_cuboid_with_padding(&self, padding: Real) -> Option<(Point2<Real>, Cuboid)> {
+        let (center, mut cuboid) = self.into_cuboid()?;
+
+        cuboid.half_extents.x += padding * 2.0;
+        cuboid.half_extents.y += padding * 2.0;
+
+        Some((center, cuboid))
     }
 }
