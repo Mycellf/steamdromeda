@@ -432,7 +432,7 @@ impl EntityTileData {
     pub fn new(material: TileMaterial) -> Self {
         EntityTileData {
             material,
-            temperature: 0,
+            temperature: 300,
             animation_state: 0,
             collider_start: 0,
 
