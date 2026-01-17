@@ -30,8 +30,8 @@ pub struct TileKindDeserialize {
     materials: Vec<TileMaterial>,
     mass: Real,
 
-    fluid_capacity: Option<u8>,
-    alternate_fluid_capacity: Option<u8>,
+    fluid_capacity: Option<u32>,
+    alternate_fluid_capacity: Option<u32>,
     #[serde(rename = "function")]
     functions: Option<Vec<TileFunctionDeserialize>>,
 

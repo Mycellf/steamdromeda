@@ -151,6 +151,12 @@ impl Entity {
 
         rigid_body.reset_forces(false);
 
+        for (_, flow) in &mut self.tiles.flows {
+            if flow.fluid_amount == 0 {
+                flow.fluid_kind = None;
+            }
+        }
+
         for IndexedTileMut {
             tile,
             shape:
@@ -175,7 +181,8 @@ impl Entity {
                         force,
                         direction: function_direction,
                         fuel,
-                        heat,
+                        burn_speed,
+                        heat_speed,
                     } => {
                         let direction = function_direction.rotate_by(*tile_direction);
 
@@ -189,24 +196,28 @@ impl Entity {
 
                             rigid_body.add_force(force.into(), true);
                             active = true;
-                            tile.temperature = tile.temperature.saturating_add(*heat);
+                            tile.temperature = tile.temperature.saturating_add(*heat_speed);
                         }
                     }
                     TileFunctionKind::PistonFerring { .. } => (),
                     TileFunctionKind::PistonRodAttachment => (),
                     TileFunctionKind::PistonRodMiddle => (),
                     TileFunctionKind::PistonRodEnd => (),
-                    TileFunctionKind::Heater { fuel, heat } => {
+                    TileFunctionKind::Heater {
+                        fuel,
+                        burn_speed,
+                        heat_speed,
+                    } => {
                         if macroquad::input::is_key_down(KeyCode::E) {
                             active = true;
-                            tile.temperature = tile.temperature.saturating_add(*heat);
+                            tile.temperature = tile.temperature.saturating_add(*heat_speed);
                         }
                     }
                     TileFunctionKind::Boiler { .. } => {}
                     &TileFunctionKind::InfiniteFluidSource { fluid } => {
                         for flow_key in tile.fluids.into_iter().flatten() {
                             let flow = &mut self.tiles.flows[flow_key];
-                            if flow.fluid_amount == 0 {
+                            if flow.fluid_kind.is_none() {
                                 flow.fluid_kind = Some(fluid);
                             }
 

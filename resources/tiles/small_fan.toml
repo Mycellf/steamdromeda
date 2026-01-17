@@ -10,10 +10,10 @@ texture.origin = [32, 0]
 materials = ["Copper", "Brass", "Electrum", "Steel"]
 mass = 1
 
-fluid_capacity = 10
+fluid_capacity = 1000
 
 [[function]]
-kind.Booster = { force = 200, direction = "Flipped", fuel = "Fuel", heat = 16 }
+kind.Booster = { force = 200, direction = "Flipped", fuel = "Steam", burn_speed = 15, heat_speed = 16 }
 
 [[element]]
 position = [7, 4]

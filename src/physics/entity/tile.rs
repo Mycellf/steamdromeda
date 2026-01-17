@@ -48,7 +48,7 @@ pub struct TileKind {
     pub materials: TileMaterialSet<Option<u8>>,
     pub mass: Real,
 
-    pub fluid_capacity: [u8; 2],
+    pub fluid_capacity: [u32; 2],
     pub functions: Vec<TileFunctionKind>,
 
     pub shape: TileShapeKind,
@@ -330,7 +330,8 @@ pub enum TileFunctionKind {
         force: Real,
         direction: TileDirection,
         fuel: FluidKind,
-        heat: u16,
+        burn_speed: u32,
+        heat_speed: u16,
     },
     PistonFerring {
         attachment: TileKeyWithName,
@@ -342,7 +343,8 @@ pub enum TileFunctionKind {
     PistonRodEnd,
     Heater {
         fuel: FluidKind,
-        heat: u16,
+        burn_speed: u32,
+        heat_speed: u16,
     },
     Boiler {
         min_temp: u16,

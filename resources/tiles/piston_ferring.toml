@@ -11,7 +11,7 @@ texture.origin = [112, 0]
 materials = ["Copper", "Brass", "Electrum", "Steel"]
 mass = 1
 
-fluid_capacity = 10
+fluid_capacity = 1000
 
 [[function]]
 kind.PistonFerring = { attachment = "piston_rod_attachment", middle = "piston_rod", end = "piston_rod_end" }
