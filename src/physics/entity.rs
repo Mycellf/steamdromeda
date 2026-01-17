@@ -29,11 +29,11 @@ use crate::{
 
 pub const TEMPERATURE_UNITS_PER_KELVIN: u16 = 128;
 
-pub const MAXIMUM_TEMPERATURE_TRANSFER: u16 = 128;
 pub const MINIMUM_COMPUTED_TEMPERATURE: u16 = 32;
-pub const TEMPERATURE_TRANSFER_DIVIDEND: u16 = 128;
+pub const TEMPERATURE_TRANSFER_DIVIDEND: u16 = 64;
 
-pub const TEMPERATURE_DECAY: u16 = 4;
+pub const TEMPERATURE_DECAY_NUMERATOR: u16 = TEMPERATURE_DECAY_DENOMINATOR - 1;
+pub const TEMPERATURE_DECAY_DENOMINATOR: u16 = 256 * TEMPERATURE_UNITS_PER_KELVIN;
 
 #[derive(Debug)]
 pub struct Entity {
@@ -309,16 +309,13 @@ impl Entity {
                     }
 
                     let transfer = temperature_difference / TEMPERATURE_TRANSFER_DIVIDEND as i16;
-                    let transfer = transfer.clamp(
-                        -(MAXIMUM_TEMPERATURE_TRANSFER as i16),
-                        MAXIMUM_TEMPERATURE_TRANSFER as i16,
-                    );
 
                     new_temperature = new_temperature.saturating_add_signed(transfer);
                 }
             }
 
-            new_temperature = new_temperature.saturating_sub(TEMPERATURE_DECAY);
+            new_temperature = (new_temperature as u32 * TEMPERATURE_DECAY_NUMERATOR as u32
+                / TEMPERATURE_DECAY_DENOMINATOR as u32) as u16;
 
             if new_temperature != tile.temperature {
                 temperature_scratch_space[origin] = Some(new_temperature);
