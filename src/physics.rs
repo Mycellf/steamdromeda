@@ -46,7 +46,7 @@ impl Physics {
         }
     }
 
-    pub fn step(&mut self, tiles: &TilePalette) {
+    pub fn step(&mut self, tiles: &TilePalette, root_entity: Option<EntityKey>) {
         for (_, entity) in &mut self.entities {
             entity.step_before(&mut self.rapier, tiles);
         }
@@ -57,16 +57,48 @@ impl Physics {
             entity.step_after(&mut self.rapier, tiles);
         }
 
-        self.update_display_positions();
+        self.update_display_positions(root_entity);
     }
 
-    pub fn update_display_positions(&mut self) {
+    pub fn update_display_positions(&mut self, root_entity: Option<EntityKey>) {
         for (_, entity) in &mut self.entities {
             entity.display_position = self.rapier.rigid_bodies[entity.rigid_body]
                 .translation()
                 .into();
             entity.corrected_display_position = entity.display_position;
             entity.connected_mass = entity.mass;
+        }
+
+        if let Some(root_key) = root_entity
+            && let Some(root) = self.entities.get_mut(root_key)
+        {
+            root.connected_mass = f64::INFINITY;
+            let root_position = root.corrected_display_position;
+
+            let mut stack = root
+                .tiles
+                .connections
+                .iter()
+                .map(|(_, connection)| connection.target_entity)
+                .collect::<Vec<_>>();
+
+            while let Some(key) = stack.pop() {
+                let target = &mut self.entities[key];
+                if target.connected_mass.is_infinite() {
+                    continue;
+                }
+
+                target.connected_mass = f64::INFINITY;
+                target.corrected_display_position = Self::get_corrected_display_position(
+                    root_position,
+                    target.display_position,
+                    None,
+                );
+
+                for (_, connection) in &target.tiles.connections {
+                    stack.push(connection.target_entity);
+                }
+            }
         }
 
         let contact_pairs = self.rapier.narrow_phase.contact_pairs().collect::<Vec<_>>();
@@ -87,15 +119,23 @@ impl Physics {
                 };
 
                 let entity_1 = unsafe {
-                    std::mem::transmute::<u64, EntityKey>(
-                        self.rapier.rigid_bodies[rigid_body1].user_data as u64,
-                    )
+                    let user_data = self.rapier.rigid_bodies[rigid_body1].user_data as u64;
+
+                    if user_data as u32 == 0 {
+                        continue;
+                    }
+
+                    std::mem::transmute::<u64, EntityKey>(user_data)
                 };
 
                 let entity_2 = unsafe {
-                    std::mem::transmute::<u64, EntityKey>(
-                        self.rapier.rigid_bodies[rigid_body2].user_data as u64,
-                    )
+                    let user_data = self.rapier.rigid_bodies[rigid_body2].user_data as u64;
+
+                    if user_data as u32 == 0 {
+                        continue;
+                    }
+
+                    std::mem::transmute::<u64, EntityKey>(user_data)
                 };
 
                 let Some([entity_1, entity_2]) =
@@ -118,35 +158,31 @@ impl Physics {
                 lightest.connected_mass = heaviest.connected_mass;
 
                 for manifold in &contact_pair.manifolds {
-                    if manifold
-                        .data
-                        .solver_contacts
-                        .iter()
-                        .all(|contact| contact.dist > 0.5)
-                    {
-                        continue;
-                    }
-
-                    let normal = Vector2::from(manifold.data.normal);
-
-                    let reference = Point2::from(heaviest.corrected_display_position);
-                    let position = Point2::from(lightest.display_position);
-
-                    let difference = position - reference;
-
-                    let rounded = reference
-                        + Vector2::from_fn(|i, _| {
-                            if normal[i] <= Real::EPSILON {
-                                difference[i].round()
-                            } else {
-                                difference[i]
-                            }
-                        });
-
-                    lightest.corrected_display_position = rounded;
+                    lightest.corrected_display_position = Self::get_corrected_display_position(
+                        heaviest.corrected_display_position.into(),
+                        lightest.display_position.into(),
+                        Some(manifold.data.normal.into()),
+                    );
                 }
             }
         }
+    }
+
+    pub fn get_corrected_display_position(
+        heaviest: Point2<Real>,
+        lightest: Point2<Real>,
+        normal: Option<Vector2<Real>>,
+    ) -> Point2<Real> {
+        let difference = lightest - heaviest;
+
+        heaviest
+            + Vector2::from_fn(|i, _| {
+                if normal.is_none_or(|normal| normal[i] <= Real::EPSILON) {
+                    difference[i].round()
+                } else {
+                    difference[i]
+                }
+            })
     }
 
     pub fn remove_entity_recursive(&mut self, key: EntityKey) {

@@ -99,7 +99,7 @@ impl World {
             self.camera.target = self.editor.camera_center();
         } else {
             if !self.paused {
-                self.physics.step(&self.tile_palette);
+                self.physics.step(&self.tile_palette, self.follow_target);
 
                 if self.follow
                     && let Some(target) = self.follow_target
@@ -159,7 +159,7 @@ impl World {
             KeyCode::P => {
                 if macroquad::input::is_key_down(KeyCode::LeftShift) {
                     self.paused = true;
-                    self.physics.step(&self.tile_palette);
+                    self.physics.step(&self.tile_palette, self.follow_target);
                 } else {
                     self.paused ^= true;
                 }
