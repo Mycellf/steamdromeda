@@ -104,10 +104,14 @@ impl World {
                 if self.follow
                     && let Some(target) = self.follow_target
                 {
-                    self.camera.target = self.physics.entities[target]
-                        .world_bounding_box(&self.physics.rapier)
-                        .center()
-                        .map(|x| x.round());
+                    let target_entity = &self.physics.entities[target];
+                    self.camera.target =
+                        target_entity.corrected_display_position.map(|x| x.round())
+                            + target_entity
+                                .local_bounding_box()
+                                .center()
+                                .coords
+                                .map(|x| x.floor());
                 } else {
                     self.camera.target +=
                         self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
