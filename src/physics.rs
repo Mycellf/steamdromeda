@@ -2,6 +2,7 @@ pub mod bounding_box;
 pub mod entity;
 pub mod rapier_info;
 
+use crate::physics::entity::tile::TileFunctionKind;
 use miscellaneous_grids::multi_tile_grid::IndexedTileMut;
 use nalgebra::{Point2, Vector2, vector};
 use rapier2d_f64::prelude::IntegrationParameters;
@@ -50,14 +51,18 @@ impl Physics {
 
         self.rapier.step();
 
-        self.update_display_positions(root_entity);
+        self.update_display_positions(tiles, root_entity);
 
         for (_, entity) in &mut self.entities {
             entity.step_after(&mut self.rapier, tiles);
         }
     }
 
-    pub fn update_display_positions(&mut self, root_entity: Option<EntityKey>) {
+    pub fn update_display_positions(
+        &mut self,
+        tiles: &TilePalette,
+        root_entity: Option<EntityKey>,
+    ) {
         for (_, entity) in &mut self.entities {
             entity.display_position = self.rapier.rigid_bodies[entity.rigid_body]
                 .translation()
@@ -76,11 +81,55 @@ impl Physics {
                 .tiles
                 .connections
                 .iter()
-                .map(|(_, connection)| connection.target_entity)
+                .map(|(_, connection)| {
+                    (
+                        connection.target_entity,
+                        root_key,
+                        connection.target_index,
+                        root.local_point_to_world(
+                            &self.rapier,
+                            (connection.target_index.map(|x| x as Real) + vector![0.5, 0.5])
+                                * TILE_SIZE_PIXELS,
+                        ),
+                    )
+                })
                 .collect::<Vec<_>>();
 
-            while let Some(key) = stack.pop() {
-                let target = &mut self.entities[key];
+            while let Some((key, source_key, source_index, position)) = stack.pop() {
+                let [target, source] = self
+                    .entities
+                    .get_disjoint_mut([key, source_key])
+                    .expect("keys should be valid");
+                let target_index = (target.world_point_to_local(&self.rapier, position)
+                    / TILE_SIZE_PIXELS)
+                    .map(|x| x.floor() as isize);
+
+                let IndexedTileMut {
+                    tile: tile_2,
+                    shape: shape_2,
+                    origin: _,
+                } = source
+                    .tiles
+                    .inner
+                    .get_tile_mut(source_index)
+                    .expect("tile should be present");
+
+                if tiles.kinds[shape_2.tile_kind]
+                    .functions
+                    .iter()
+                    .any(|function| matches!(function, TileFunctionKind::PistonFerring { .. }))
+                    && let Some(IndexedTileMut {
+                        tile: tile_1,
+                        shape: _,
+                        origin: _,
+                    }) = target.tiles.inner.get_tile_mut(target_index)
+                {
+                    let transfer = Entity::thermal_transfer(tile_2.temperature, tile_1.temperature);
+
+                    tile_1.temperature = tile_1.temperature.saturating_add_signed(transfer);
+                    tile_2.temperature = tile_2.temperature.saturating_sub_signed(transfer);
+                }
+
                 if target.connected_mass.is_infinite() {
                     continue;
                 }
@@ -93,7 +142,16 @@ impl Physics {
                 );
 
                 for (_, connection) in &target.tiles.connections {
-                    stack.push(connection.target_entity);
+                    stack.push((
+                        connection.target_entity,
+                        key,
+                        connection.target_index,
+                        target.local_point_to_world(
+                            &self.rapier,
+                            (connection.target_index.map(|x| x as Real) + vector![0.5, 0.5])
+                                * TILE_SIZE_PIXELS,
+                        ),
+                    ));
                 }
             }
         }
