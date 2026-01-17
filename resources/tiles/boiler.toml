@@ -14,7 +14,7 @@ fluid_capacity = 4000
 alternate_fluid_capacity = 4000
 
 [[function]]
-kind.Boiler = { min_temp = 373, heat_consumption = 32, input = "Water", input_speed = 5, product = "Steam", product_speed = 100 }
+kind.Boiler = { min_temp = 373, heat_consumption = 32, input = "Water", input_speed = 1, product = "Steam", product_speed = 20 }
 
 [[collider]]
 min = [0, 0]

@@ -184,6 +184,15 @@ impl Entity {
                         burn_speed,
                         heat_speed,
                     } => {
+                        let Some(flow_key) = tile.fluids[0] else {
+                            continue;
+                        };
+                        let flow = &mut self.tiles.flows[flow_key];
+
+                        if flow.fluid_amount < *burn_speed || flow.fluid_kind != Some(*fuel) {
+                            continue;
+                        }
+
                         let direction = function_direction.rotate_by(*tile_direction);
 
                         if macroquad::input::is_key_down(match direction {
@@ -197,6 +206,7 @@ impl Entity {
                             rigid_body.add_force(force.into(), true);
                             active = true;
                             tile.temperature = tile.temperature.saturating_add(*heat_speed);
+                            flow.fluid_amount -= *burn_speed;
                         }
                     }
                     TileFunctionKind::PistonFerring { .. } => (),
@@ -208,13 +218,27 @@ impl Entity {
                         burn_speed,
                         heat_speed,
                     } => {
+                        let Some(flow_key) = tile.fluids[0] else {
+                            continue;
+                        };
+                        let flow = &mut self.tiles.flows[flow_key];
+
+                        if flow.fluid_amount < *burn_speed || flow.fluid_kind != Some(*fuel) {
+                            continue;
+                        }
+
                         if macroquad::input::is_key_down(KeyCode::E) {
                             active = true;
                             tile.temperature = tile.temperature.saturating_add(*heat_speed);
+                            flow.fluid_amount -= *burn_speed;
                         }
                     }
                     TileFunctionKind::Boiler { .. } => {}
                     &TileFunctionKind::InfiniteFluidSource { fluid } => {
+                        if !macroquad::input::is_key_down(KeyCode::J) {
+                            continue;
+                        }
+
                         for flow_key in tile.fluids.into_iter().flatten() {
                             let flow = &mut self.tiles.flows[flow_key];
                             if flow.fluid_kind.is_none() {
