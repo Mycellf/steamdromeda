@@ -233,7 +233,47 @@ impl Entity {
                             flow.fluid_amount -= *burn_speed;
                         }
                     }
-                    TileFunctionKind::Boiler { .. } => {}
+                    TileFunctionKind::Boiler {
+                        min_temp,
+                        heat_consumption,
+                        input,
+                        input_speed,
+                        product,
+                        product_speed,
+                    } => {
+                        if tile.temperature < *min_temp {
+                            continue;
+                        }
+
+                        let Some(input_flow_key) = tile.fluids[0] else {
+                            continue;
+                        };
+                        let input_flow = &self.tiles.flows[input_flow_key];
+
+                        if input_flow.fluid_amount < *input_speed
+                            || input_flow.fluid_kind != Some(*input)
+                        {
+                            continue;
+                        }
+
+                        let Some(product_flow_key) = tile.fluids[1] else {
+                            continue;
+                        };
+                        let product_flow = &self.tiles.flows[product_flow_key];
+
+                        if product_flow.fluid_amount + *product_speed > product_flow.fluid_capacity
+                            || product_flow.fluid_kind.is_some()
+                                && product_flow.fluid_kind != Some(*product)
+                        {
+                            continue;
+                        }
+
+                        tile.temperature -= heat_consumption;
+                        self.tiles.flows[input_flow_key].fluid_amount -= input_speed;
+                        let product_flow = &mut self.tiles.flows[product_flow_key];
+                        product_flow.fluid_kind = Some(*product);
+                        product_flow.fluid_amount += product_speed;
+                    }
                     &TileFunctionKind::InfiniteFluidSource { fluid } => {
                         if !macroquad::input::is_key_down(KeyCode::J) {
                             continue;
