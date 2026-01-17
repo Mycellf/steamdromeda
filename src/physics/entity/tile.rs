@@ -114,7 +114,6 @@ impl TileKind {
         debug: bool,
         draw_fluids: bool,
         index: TileIndex,
-        thermal_color: Option<Color>,
     ) {
         let collider = &self.colliders;
 
@@ -152,7 +151,7 @@ impl TileKind {
                 tile_atlas,
                 corner.x as f32,
                 corner.y as f32,
-                thermal_color.unwrap_or_else(|| super::mul_colors(color, texture_color)),
+                super::mul_colors(color, texture_color),
                 DrawTextureParams {
                     source: Some(bounds),
                     rotation: self
@@ -193,7 +192,7 @@ impl TileKind {
         } else {
             draw_texture(
                 self.materials[material].unwrap_or_default(),
-                thermal_color.unwrap_or(Color::new(1.0, 1.0, 1.0, 1.0)),
+                Color::new(1.0, 1.0, 1.0, 1.0),
                 point![0, 0],
             );
         }

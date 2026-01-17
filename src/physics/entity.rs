@@ -33,7 +33,7 @@ pub const MAXIMUM_TEMPERATURE_TRANSFER: u16 = 128;
 pub const MINIMUM_COMPUTED_TEMPERATURE: u16 = 32;
 pub const TEMPERATURE_TRANSFER_DIVIDEND: u16 = 128;
 
-pub const TEMPERATURE_DECAY: u16 = 1;
+pub const TEMPERATURE_DECAY: u16 = 4;
 
 #[derive(Debug)]
 pub struct Entity {
@@ -70,21 +70,12 @@ impl Entity {
         debug: bool,
         draw_elements: bool,
         fluid_shader: Option<&Material>,
-        thermal_shader: Option<&Material>,
         entities: impl Iterator<Item = (Point2<Real>, EntityKey, &'a EntityTiles)> + Clone,
     ) {
-        for layer in [0, 1, 3, 2, 4] {
+        for layer in [0, 1, 3, 2] {
             if layer == 3 {
                 if let Some(fluid_shader) = fluid_shader {
                     macroquad::material::gl_use_material(fluid_shader);
-                } else {
-                    continue;
-                }
-            }
-
-            if layer == 4 {
-                if let Some(thermal_shader) = thermal_shader {
-                    macroquad::material::gl_use_material(thermal_shader);
                 } else {
                     continue;
                 }
@@ -102,7 +93,7 @@ impl Entity {
                 );
             }
 
-            if layer == 3 || layer == 4 {
+            if layer == 3 {
                 macroquad::material::gl_use_default_material();
             }
         }
@@ -554,7 +545,7 @@ impl EntityTiles {
                 continue;
             };
 
-            let thermal_color = if layer == 4 {
+            let thermal_color = if layer != 3 {
                 const FREEZING: u16 = (27315 * TEMPERATURE_UNITS_PER_KELVIN as u32 / 100) as u16;
                 const BOILING: u16 = (37315 * TEMPERATURE_UNITS_PER_KELVIN as u32 / 100) as u16;
 
@@ -562,28 +553,31 @@ impl EntityTiles {
 
                 match tile_data.temperature {
                     temp @ ..FREEZING => {
-                        Some(Color::new(0.0, 0.0, 1.0, (FREEZING - temp) as f32 * SCALE))
+                        let t = (FREEZING - temp) as f32 * SCALE;
+                        Color::new(1.0 - t, 1.0 - t, 1.0, 1.0)
                     }
                     temp @ BOILING.. => {
-                        Some(Color::new(1.0, 0.0, 0.0, (temp - BOILING) as f32 * SCALE))
+                        let t = (temp - BOILING) as f32 * SCALE;
+                        Color::new(1.0, 1.0 - t, 1.0 - t, 1.0)
                     }
-                    FREEZING..BOILING => return,
+                    FREEZING..BOILING => Color::new(1.0, 1.0, 1.0, 1.0),
                 }
             } else {
-                None
+                Color::new(1.0, 1.0, 1.0, 1.0)
             };
 
-            if layer == tile_kind.layer || layer == 3 || layer == 4 {
+            let color = mul_colors(color, thermal_color);
+
+            if layer == tile_kind.layer || layer == 3 {
                 tile_kind.draw(
                     tile_atlas,
                     tile_position,
                     *tile_data,
                     *shape_data,
                     color,
-                    debug && layer == 4,
+                    debug && layer != 3,
                     layer == 3,
                     origin,
-                    thermal_color,
                 );
             }
 
@@ -635,7 +629,7 @@ impl EntityTiles {
                             bounds.min.y as f32,
                             bounds.size().x as f32,
                             bounds.size().y as f32,
-                            thermal_color.unwrap_or_else(|| mul_colors(kind.color(), color)),
+                            mul_colors(kind.color(), color),
                         );
                     }
                     TileElementKind::Pins { protrusion } => {
@@ -664,7 +658,7 @@ impl EntityTiles {
                                 corner.y as f32,
                                 size.x as f32,
                                 size.y as f32,
-                                thermal_color.unwrap_or_else(|| mul_colors(kind.color(), color)),
+                                mul_colors(kind.color(), color),
                             );
                         }
                     }
