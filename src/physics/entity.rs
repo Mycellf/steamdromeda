@@ -21,7 +21,7 @@ use crate::{
         bounding_box::BoundingBox,
         entity::tile::{
             EntityTileData, EntityTileShape, TileConnection, TileDirection, TileElement,
-            TileElementKind, TileFunctionKind, palette::TilePalette,
+            TileElementKind, TileFunctionKind, TileMaterial, palette::TilePalette,
         },
         rapier_info::RapierInfo,
     },
@@ -314,8 +314,11 @@ impl Entity {
                 }
             }
 
-            new_temperature = (new_temperature as u32 * TEMPERATURE_DECAY_NUMERATOR as u32
-                / TEMPERATURE_DECAY_DENOMINATOR as u32) as u16;
+            if !matches!(tile.material, TileMaterial::Steel) {
+                new_temperature = (new_temperature as u32 * TEMPERATURE_DECAY_NUMERATOR as u32
+                    / TEMPERATURE_DECAY_DENOMINATOR as u32)
+                    as u16;
+            }
 
             if new_temperature != tile.temperature {
                 temperature_scratch_space[origin] = Some(new_temperature);
