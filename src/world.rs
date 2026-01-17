@@ -241,9 +241,12 @@ impl World {
     }
 
     pub fn mouse_down(&mut self, input: MouseButton, position: Point2<f64>) {
-        if !self.paused && macroquad::input::is_mouse_button_down(input) {
-            self.editor.mouse_down(&self.tile_palette, input, position);
-        }
+        self.editor.mouse_down(
+            &self.tile_palette,
+            input,
+            !macroquad::input::is_mouse_button_down(input),
+            position,
+        );
     }
 
     pub fn mouse_up(&mut self, input: MouseButton, position: Point2<f64>) {

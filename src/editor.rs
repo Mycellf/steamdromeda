@@ -1379,7 +1379,13 @@ impl Editor {
         None
     }
 
-    pub fn mouse_down(&mut self, tiles: &TilePalette, input: MouseButton, position: Point2<Real>) {
+    pub fn mouse_down(
+        &mut self,
+        tiles: &TilePalette,
+        input: MouseButton,
+        tapped: bool,
+        position: Point2<Real>,
+    ) {
         self.mouse_position = position - self.origin.coords;
 
         if !matches!(self.cursor, Cursor::Empty) {
@@ -1390,14 +1396,14 @@ impl Editor {
 
         match input {
             MouseButton::Left
-                if macroquad::input::is_key_down(KeyCode::LeftShift)
+                if !tapped && macroquad::input::is_key_down(KeyCode::LeftShift)
                     || macroquad::input::is_key_down(KeyCode::RightShift) =>
             {
                 if let Some(key) = self.get_hovered_entity(tiles) {
                     self.cursor = Cursor::Connecting(key);
                 }
             }
-            MouseButton::Left => {
+            MouseButton::Left if !tapped => {
                 let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
                     || macroquad::input::is_key_down(KeyCode::RightAlt);
                 let grab_all = macroquad::input::is_key_down(KeyCode::LeftControl)
@@ -1405,7 +1411,7 @@ impl Editor {
 
                 self.grab_tile(tiles, mouse_index, copy, grab_all);
             }
-            MouseButton::Right => {
+            MouseButton::Right if !tapped => {
                 for (key, entity) in &self.entities {
                     let Some(IndexedTile {
                         tile: _,
@@ -1435,6 +1441,30 @@ impl Editor {
                             },
                         );
                         break;
+                    }
+                }
+            }
+            MouseButton::Middle => {
+                if let Some(key) = self.get_hovered_entity(tiles) {
+                    let Some(IndexedTileMut {
+                        tile,
+                        shape,
+                        origin: _,
+                    }) = self.entities[key].inner.get_tile_mut(mouse_index)
+                    else {
+                        return;
+                    };
+
+                    let new_material = match tile.material {
+                        TileMaterial::Copper => TileMaterial::Steel,
+                        TileMaterial::Steel => TileMaterial::Copper,
+                        _ => return,
+                    };
+
+                    let tile_kind = &tiles.kinds[shape.tile_kind];
+
+                    if tile_kind.materials[new_material].is_some() {
+                        tile.material = new_material;
                     }
                 }
             }
