@@ -1794,6 +1794,7 @@ impl Editor {
             debug,
             true,
             Some(fluid_material),
+            None,
             self.entities
                 .iter()
                 .map(|(key, entity)| (self.origin, key, entity)),
@@ -1815,6 +1816,7 @@ impl Editor {
                     false,
                     false,
                     None,
+                    None,
                     cursor.entities.iter().map(|(key, entity)| {
                         (rounded_cursor_position + self.origin.coords, key, entity)
                     }),
@@ -1827,6 +1829,7 @@ impl Editor {
                 |_, _| Color::new(1.0, 1.0, 1.0, 1.0),
                 debug,
                 true,
+                None,
                 None,
                 cursor
                     .entities

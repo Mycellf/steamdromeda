@@ -4,6 +4,7 @@ use macroquad::{color::Color, input::KeyCode, prelude::Material, texture::Textur
 use miscellaneous_grids::{
     TileIndex,
     multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, TileShape},
+    tile_grid::TileGrid,
     tile_rect::TileRect,
 };
 use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};
@@ -25,6 +26,14 @@ use crate::{
         rapier_info::RapierInfo,
     },
 };
+
+pub const TEMPERATURE_UNITS_PER_KELVIN: u16 = 128;
+
+pub const MAXIMUM_TEMPERATURE_TRANSFER: u16 = 128;
+pub const MINIMUM_COMPUTED_TEMPERATURE: u16 = 32;
+pub const TEMPERATURE_TRANSFER_DIVIDEND: u16 = 256;
+
+pub const TEMPERATURE_DECAY: u16 = 1;
 
 #[derive(Debug)]
 pub struct Entity {
@@ -61,12 +70,21 @@ impl Entity {
         debug: bool,
         draw_elements: bool,
         fluid_shader: Option<&Material>,
+        thermal_shader: Option<&Material>,
         entities: impl Iterator<Item = (Point2<Real>, EntityKey, &'a EntityTiles)> + Clone,
     ) {
-        for layer in [0, 1, 3, 2] {
+        for layer in [0, 1, 3, 2, 4] {
             if layer == 3 {
                 if let Some(fluid_shader) = fluid_shader {
                     macroquad::material::gl_use_material(fluid_shader);
+                } else {
+                    continue;
+                }
+            }
+
+            if layer == 4 {
+                if let Some(thermal_shader) = thermal_shader {
+                    macroquad::material::gl_use_material(thermal_shader);
                 } else {
                     continue;
                 }
@@ -84,7 +102,7 @@ impl Entity {
                 );
             }
 
-            if layer == 3 {
+            if layer == 3 || layer == 4 {
                 macroquad::material::gl_use_default_material();
             }
         }
@@ -160,6 +178,7 @@ impl Entity {
                     TileFunctionKind::Booster {
                         force,
                         direction: function_direction,
+                        heat,
                     } => {
                         let direction = function_direction.rotate_by(*tile_direction);
 
@@ -173,6 +192,7 @@ impl Entity {
 
                             rigid_body.add_force(force.into(), true);
                             active = true;
+                            tile.temperature = tile.temperature.saturating_add(*heat);
                         }
                     }
                     TileFunctionKind::PistonFerring { .. } => (),
@@ -247,7 +267,83 @@ impl Entity {
         }
     }
 
-    pub fn step_after(&mut self, _rapier: &mut RapierInfo, _tiles: &TilePalette) {}
+    pub fn step_after(&mut self, _rapier: &mut RapierInfo, tiles: &TilePalette) {
+        let mut temperature_scratch_space = TileGrid::default();
+
+        for IndexedTile {
+            tile,
+            shape,
+            origin,
+        } in &self.tiles.inner
+        {
+            let tile_kind = &tiles.kinds[shape.tile_kind];
+            let corner = origin + shape.shape_kind.offset();
+
+            let mut new_temperature = tile.temperature;
+
+            for (offset, connections) in &tile_kind.connections[shape.direction].inner {
+                let index = corner + offset.coords;
+
+                for (direction, connection) in connections.into_iter() {
+                    if connection.is_none_or(|connection| !connection.connects_tiles()) {
+                        continue;
+                    }
+
+                    let other_index = index + direction.offset();
+                    let other_connection =
+                        self.tiles
+                            .get_tile_connection(tiles, direction.flip(), other_index);
+
+                    if other_connection.is_none_or(|connection| !connection.connects_tiles()) {
+                        continue;
+                    }
+
+                    let IndexedTile {
+                        tile: other_tile,
+                        shape: _,
+                        origin: _,
+                    } = self
+                        .tiles
+                        .inner
+                        .get_tile(other_index)
+                        .expect("tile should be present as it has a connection");
+
+                    let temperature_difference =
+                        other_tile.temperature as i16 - tile.temperature as i16;
+
+                    if temperature_difference > 0 && tile.temperature < MINIMUM_COMPUTED_TEMPERATURE
+                        || temperature_difference < 0
+                            && other_tile.temperature < MINIMUM_COMPUTED_TEMPERATURE
+                    {
+                    }
+
+                    let transfer = temperature_difference / TEMPERATURE_TRANSFER_DIVIDEND as i16;
+                    let transfer = transfer.clamp(
+                        -(MAXIMUM_TEMPERATURE_TRANSFER as i16),
+                        MAXIMUM_TEMPERATURE_TRANSFER as i16,
+                    );
+
+                    new_temperature = new_temperature.saturating_add_signed(transfer);
+                }
+            }
+
+            new_temperature = new_temperature.saturating_sub(TEMPERATURE_DECAY);
+
+            if new_temperature != tile.temperature {
+                temperature_scratch_space[origin] = Some(new_temperature);
+            }
+        }
+
+        for (index, new_temperature) in temperature_scratch_space {
+            self.tiles
+                .inner
+                .get_tile_mut(index)
+                .expect("tile should still exist at the same index")
+                .tile
+                .temperature =
+                new_temperature.expect("TileGrid iterator should only return Some values");
+        }
+    }
 
     pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TilePalette) {
         let mut shapes = Vec::new();
@@ -438,6 +534,10 @@ impl EntityTiles {
             let tile_position = position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
 
             let Some(tile_kind) = tiles.kinds.get(*kind) else {
+                if layer != 1 {
+                    continue;
+                };
+
                 // This tile's kind is invalid, so just draw a rectangle over each of its tiles
                 for offset in shape.offsets() {
                     let corner = tile_position + offset.map(|x| x as Real);
@@ -454,16 +554,36 @@ impl EntityTiles {
                 continue;
             };
 
-            if layer == tile_kind.layer || layer == 3 {
+            let thermal_color = if layer == 4 {
+                const FREEZING: u16 = (27315 * TEMPERATURE_UNITS_PER_KELVIN as u32 / 100) as u16;
+                const BOILING: u16 = (37315 * TEMPERATURE_UNITS_PER_KELVIN as u32 / 100) as u16;
+
+                const SCALE: f32 = 1.0 / 128.0 / 100.0;
+
+                match tile_data.temperature {
+                    temp @ ..FREEZING => {
+                        Some(Color::new(0.0, 0.0, 1.0, (FREEZING - temp) as f32 * SCALE))
+                    }
+                    temp @ BOILING.. => {
+                        Some(Color::new(1.0, 0.0, 0.0, (temp - BOILING) as f32 * SCALE))
+                    }
+                    FREEZING..BOILING => return,
+                }
+            } else {
+                None
+            };
+
+            if layer == tile_kind.layer || layer == 3 || layer == 4 {
                 tile_kind.draw(
                     tile_atlas,
                     tile_position,
                     *tile_data,
                     *shape_data,
                     color,
-                    debug && layer != 3,
+                    debug && layer == 4,
                     layer == 3,
                     origin,
+                    thermal_color,
                 );
             }
 
@@ -484,7 +604,7 @@ impl EntityTiles {
                         direction: element_direction,
                         drag: _,
                     } => {
-                        if layer != 2 {
+                        if layer != 2 && layer != 4 {
                             continue;
                         }
 
@@ -515,11 +635,11 @@ impl EntityTiles {
                             bounds.min.y as f32,
                             bounds.size().x as f32,
                             bounds.size().y as f32,
-                            mul_colors(kind.color(), color),
+                            thermal_color.unwrap_or_else(|| mul_colors(kind.color(), color)),
                         );
                     }
                     TileElementKind::Pins { protrusion } => {
-                        if layer != 0 {
+                        if layer != 0 && layer != 4 {
                             continue;
                         }
 
@@ -544,7 +664,7 @@ impl EntityTiles {
                                 corner.y as f32,
                                 size.x as f32,
                                 size.y as f32,
-                                mul_colors(kind.color(), color),
+                                thermal_color.unwrap_or_else(|| mul_colors(kind.color(), color)),
                             );
                         }
                     }

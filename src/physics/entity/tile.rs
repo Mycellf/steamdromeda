@@ -26,7 +26,7 @@ use crate::physics::{
     Real, TILE_SIZE_PIXELS,
     bounding_box::BoundingBox,
     entity::{
-        EntityConnectionKey, FlowKey, Fluid,
+        EntityConnectionKey, FlowKey, Fluid, TEMPERATURE_UNITS_PER_KELVIN,
         tile::palette::{GroupKey, PalettePlacement},
     },
 };
@@ -114,6 +114,7 @@ impl TileKind {
         debug: bool,
         draw_fluids: bool,
         index: TileIndex,
+        thermal_color: Option<Color>,
     ) {
         let collider = &self.colliders;
 
@@ -151,7 +152,7 @@ impl TileKind {
                 tile_atlas,
                 corner.x as f32,
                 corner.y as f32,
-                super::mul_colors(color, texture_color),
+                thermal_color.unwrap_or_else(|| super::mul_colors(color, texture_color)),
                 DrawTextureParams {
                     source: Some(bounds),
                     rotation: self
@@ -192,7 +193,7 @@ impl TileKind {
         } else {
             draw_texture(
                 self.materials[material].unwrap_or_default(),
-                Color::new(1.0, 1.0, 1.0, 1.0),
+                thermal_color.unwrap_or(Color::new(1.0, 1.0, 1.0, 1.0)),
                 point![0, 0],
             );
         }
@@ -334,6 +335,7 @@ pub enum TileFunctionKind {
         /// Units = N
         force: Real,
         direction: TileDirection,
+        heat: u16,
     },
     PistonFerring {
         attachment: TileKeyWithName,
@@ -411,7 +413,7 @@ enum _EntryReference {
 #[derive(Clone, Copy, Debug)]
 pub struct EntityTileData {
     pub material: TileMaterial,
-    /// Units are degrees kelvin
+    /// Units are degrees kelvin * 128
     pub temperature: u16,
     pub animation_state: u32,
     pub collider_start: u16,
@@ -432,7 +434,7 @@ impl EntityTileData {
     pub fn new(material: TileMaterial) -> Self {
         EntityTileData {
             material,
-            temperature: 300,
+            temperature: 300 * TEMPERATURE_UNITS_PER_KELVIN,
             animation_state: 0,
             collider_start: 0,
 

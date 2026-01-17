@@ -13,7 +13,7 @@ mass = 1
 fluid_capacity = 10
 
 [[function]]
-kind.Booster = { force = 200, direction = "Flipped" }
+kind.Booster = { force = 200, direction = "Flipped", heat = 2 }
 
 [[element]]
 position = [7, 4]

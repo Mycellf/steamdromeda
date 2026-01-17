@@ -39,6 +39,7 @@ pub struct World {
     pub mouse_position: Point2<Real>,
 
     pub fluid_material: Material,
+    pub thermal_material: Material,
 }
 
 impl World {
@@ -75,6 +76,24 @@ impl World {
                 ShaderSource::Glsl {
                     vertex: FLUID_VERTEX_SHADER,
                     fragment: FLUID_FRAGMENT_SHADER,
+                },
+                MaterialParams {
+                    pipeline_params: PipelineParams {
+                        color_blend: Some(BlendState::new(
+                            Equation::Add,
+                            BlendFactor::Value(BlendValue::SourceAlpha),
+                            BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+                        )),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+            thermal_material: macroquad::material::load_material(
+                ShaderSource::Glsl {
+                    vertex: THERMAL_VERTEX_SHADER,
+                    fragment: THERMAL_FRAGMENT_SHADER,
                 },
                 MaterialParams {
                     pipeline_params: PipelineParams {
@@ -134,6 +153,7 @@ impl World {
             self.debug,
             true,
             Some(&self.fluid_material),
+            Some(&self.thermal_material),
             self.physics
                 .entities
                 .iter()
@@ -304,5 +324,37 @@ pub const FLUID_FRAGMENT_SHADER: &str = r#"
         }
 
         gl_FragColor = vec4(color.rgb, 1.0);
+    }
+"#;
+
+pub const THERMAL_VERTEX_SHADER: &str = r#"
+    #version 100
+    attribute vec3 position;
+    attribute vec2 texcoord;
+    attribute vec4 color0;
+    attribute vec4 normal;
+
+    varying lowp vec4 color;
+    varying lowp vec2 uv;
+
+    uniform mat4 Model;
+    uniform mat4 Projection;
+
+    void main() {
+        gl_Position = Projection * Model * vec4(position, 1);
+        color = color0 / 255.0;
+        uv = texcoord;
+    }
+"#;
+
+pub const THERMAL_FRAGMENT_SHADER: &str = r#"
+    #version 100
+    varying lowp vec4 color;
+    varying lowp vec2 uv;
+
+    uniform sampler2D Texture;
+
+    void main() {
+        gl_FragColor = vec4(color.rgb, color.a * texture2D(Texture, uv).a);
     }
 "#;

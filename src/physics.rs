@@ -53,11 +53,11 @@ impl Physics {
 
         self.rapier.step();
 
-        self.update_display_positions();
-
         for (_, entity) in &mut self.entities {
             entity.step_after(&mut self.rapier, tiles);
         }
+
+        self.update_display_positions();
     }
 
     pub fn update_display_positions(&mut self) {
