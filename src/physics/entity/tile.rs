@@ -535,6 +535,15 @@ impl TileMaterial {
         )
     }
 
+    pub fn mass_multiplier(self) -> Real {
+        match self {
+            TileMaterial::Copper | TileMaterial::ElectrumCopperTransition => 1.0,
+            TileMaterial::Brass | TileMaterial::ElectrumBrassTransition => 1.0,
+            TileMaterial::Electrum => 1.0,
+            TileMaterial::Steel => 2.0,
+        }
+    }
+
     pub fn matches(self, rhs: TileMaterial) -> bool {
         match self {
             TileMaterial::Copper | TileMaterial::ElectrumCopperTransition => matches!(

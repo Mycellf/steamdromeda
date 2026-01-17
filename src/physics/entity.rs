@@ -401,10 +401,12 @@ impl EntityTiles {
             .iter()
             .map(
                 |IndexedTile {
-                     tile: _,
+                     tile,
                      shape,
                      origin: _,
-                 }| tiles.kinds[shape.tile_kind].mass,
+                 }| {
+                    tiles.kinds[shape.tile_kind].mass * tile.material.mass_multiplier()
+                },
             )
             .sum()
     }
