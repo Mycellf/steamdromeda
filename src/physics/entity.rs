@@ -9,7 +9,8 @@ use miscellaneous_grids::{
 };
 use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};
 use rapier2d_f64::prelude::{
-    ColliderBuilder, ColliderHandle, MassProperties, RigidBodyBuilder, RigidBodyHandle, SharedShape,
+    ColliderBuilder, ColliderHandle, MassProperties, RigidBodyBuilder, RigidBodyHandle,
+    RigidBodyType, SharedShape,
 };
 use slotmap::{SecondaryMap, new_key_type};
 use small_slot_map::{ReuseEmptySlots, SmallSlotMap, new_small_key_type};
@@ -29,7 +30,6 @@ use crate::{
 
 pub const TEMPERATURE_UNITS_PER_KELVIN: u16 = 128;
 
-pub const MINIMUM_COMPUTED_TEMPERATURE: u16 = 32;
 pub const TEMPERATURE_TRANSFER_DIVIDEND: u16 = 256;
 
 pub const TEMPERATURE_DECAY_NUMERATOR: u16 = TEMPERATURE_DECAY_DENOMINATOR - 1;
@@ -47,6 +47,7 @@ pub struct Entity {
 
     pub rigid_body: RigidBodyHandle,
     pub collider: Option<ColliderHandle>,
+    pub collider_tiles: Vec<TileIndex>,
 
     /// Units = kilograms
     pub mass: Real,
@@ -133,6 +134,7 @@ impl Entity {
 
             rigid_body,
             collider: None,
+            collider_tiles: Vec::new(),
 
             mass,
             connected_mass: 0.0,
@@ -301,19 +303,9 @@ impl Entity {
                         .get_tile(other_index)
                         .expect("tile should be present as it has a connection");
 
-                    let temperature_difference =
-                        other_tile.temperature as i32 - tile.temperature as i32;
-
-                    if temperature_difference > 0 && tile.temperature < MINIMUM_COMPUTED_TEMPERATURE
-                        || temperature_difference < 0
-                            && other_tile.temperature < MINIMUM_COMPUTED_TEMPERATURE
-                    {
-                    }
-
-                    let transfer =
-                        (temperature_difference / TEMPERATURE_TRANSFER_DIVIDEND as i32) as i16;
-
-                    new_temperature = new_temperature.saturating_add_signed(transfer);
+                    new_temperature = new_temperature.saturating_add_signed(
+                        Self::thermal_transfer(other_tile.temperature, tile.temperature),
+                    );
                 }
             }
 
@@ -340,9 +332,27 @@ impl Entity {
         }
     }
 
+    pub fn thermal_transfer(source: u16, target: u16) -> i16 {
+        let temperature_difference = source as i32 - target as i32;
+
+        (temperature_difference / TEMPERATURE_TRANSFER_DIVIDEND as i32) as i16
+    }
+
+    pub fn set_kind(&mut self, rapier: &mut RapierInfo, kind: EntityKind) {
+        self.kind = kind;
+
+        rapier.rigid_bodies[self.rigid_body].set_body_type(
+            match kind {
+                EntityKind::Fixed => RigidBodyType::Fixed,
+                EntityKind::Dynamic => RigidBodyType::Dynamic,
+            },
+            true,
+        );
+    }
+
     pub fn update_colliders(&mut self, rapier: &mut RapierInfo, tiles: &TilePalette) {
         let mut shapes = Vec::new();
-        self.mass = 0.0;
+        self.collider_tiles.clear();
 
         for IndexedTileMut {
             tile,
@@ -353,8 +363,6 @@ impl Entity {
             let Some(tile_kind) = tiles.kinds.get(shape.tile_kind) else {
                 continue;
             };
-
-            self.mass += tile_kind.mass;
 
             let origin = origin + shape.shape_kind.offset();
             let local_origin = origin.map(|x| x as Real * TILE_SIZE_PIXELS);
@@ -385,6 +393,7 @@ impl Entity {
                     (transform * shape_transform).into(),
                     SharedShape::new(cuboid),
                 ));
+                self.collider_tiles.push(origin);
             }
         }
 

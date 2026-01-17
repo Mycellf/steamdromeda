@@ -13,7 +13,7 @@ use crate::{
     editor::Editor,
     physics::{
         Physics, Real, TILE_SIZE_PIXELS,
-        entity::{Entity, EntityKey, tile::palette::TilePalette},
+        entity::{Entity, EntityKey, EntityKind, tile::palette::TilePalette},
     },
 };
 
@@ -201,7 +201,14 @@ impl World {
                     }
                 } else {
                     if let Some(target) = self.follow_target {
-                        self.physics.remove_entity_recursive(target);
+                        if macroquad::input::is_key_down(KeyCode::LeftShift)
+                            || macroquad::input::is_key_down(KeyCode::RightShift)
+                        {
+                            self.physics.entities[target]
+                                .set_kind(&mut self.physics.rapier, EntityKind::Fixed);
+                        } else {
+                            self.physics.remove_entity_recursive(target);
+                        }
                         self.follow_target = None;
                     }
 
