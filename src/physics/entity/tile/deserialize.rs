@@ -4,7 +4,7 @@ use miscellaneous_grids::{TileIndex, tile_grid::Empty, tile_rect::TileRect};
 use nalgebra::{Point2, Vector2, point, vector};
 use rapier2d_f64::prelude::Cuboid;
 use serde::Deserialize;
-use slotmap::Key;
+use slotmap::{Key, SlotMap};
 
 use crate::physics::{
     COLLIDER_PADDING, Real,
@@ -182,7 +182,17 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             .unwrap_or_default()
             .into_iter()
             .map(|TileFunctionDeserialize { kind }| kind)
-            .collect();
+            .collect::<Vec<_>>();
+
+        for i in 1..functions.len() {
+            for j in 0..i {
+                if functions[i].matches(&functions[j]) {
+                    return Err(TileKindDeserializeError::DuplicateFunction(
+                        functions[j].clone(),
+                    ));
+                }
+            }
+        }
 
         let deserialized_elements = deserialized.elements.unwrap_or_default();
         let mut elements = Vec::with_capacity(deserialized_elements.len());
@@ -284,12 +294,15 @@ impl TryFrom<TileKindDeserialize> for TileKind {
             colliders,
 
             connections,
+
+            constructor: SlotMap::default(),
         })
     }
 }
 
 pub enum TileKindDeserializeError {
     DuplicateMaterial(TileMaterial),
+    DuplicateFunction(TileFunctionKind),
     TooManyAnimationBitsUsed(u32),
     InvalidColliderSize([i64; 2]),
     OverlappingConnectionsDefinition([isize; 2]),
@@ -302,6 +315,9 @@ impl Display for TileKindDeserializeError {
         match self {
             TileKindDeserializeError::DuplicateMaterial(material) => {
                 write!(f, "Duplicate definition of material: {material:?}")
+            }
+            TileKindDeserializeError::DuplicateFunction(function) => {
+                write!(f, "Duplicate definition of function: {function:?}")
             }
             TileKindDeserializeError::TooManyAnimationBitsUsed(used) => {
                 write!(
