@@ -296,7 +296,7 @@ impl Entity {
                             }
                         }
                     }
-                    TileFunctionKind::PipeConnector { .. } => (),
+                    TileFunctionKind::PipeConnector => {}
                 }
             }
 
@@ -360,7 +360,9 @@ impl Entity {
                         tile.set_animation_state(*data_start, kind.num_animation_bits(), state);
                     }
                     TileElementKind::Pins { .. } => (),
-                    TileElementKind::Plunger { .. } => (),
+                    TileElementKind::Plunger => {
+                        tile.set_animation_state(*data_start, kind.num_animation_bits(), 0);
+                    }
                 }
             }
         }

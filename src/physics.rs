@@ -2,7 +2,7 @@ pub mod bounding_box;
 pub mod entity;
 pub mod rapier_info;
 
-use crate::physics::entity::tile::TileFunctionKind;
+use crate::physics::entity::tile::{TileElementKind, TileFunctionKind};
 use miscellaneous_grids::multi_tile_grid::IndexedTileMut;
 use nalgebra::{Point2, Vector2, vector};
 use rapier2d_f64::prelude::IntegrationParameters;
@@ -273,6 +273,19 @@ impl Physics {
 
                             flow_1.fluid_kind = fluid_kind;
                             flow_2.fluid_kind = fluid_kind;
+
+                            for (tile, tile_kind) in [(tile_1, tile_kind_1), (tile_2, tile_kind_2)]
+                            {
+                                if let Some(element) = tile_kind.elements.iter().find(|element| {
+                                    matches!(element.kind, TileElementKind::Plunger)
+                                }) {
+                                    tile.set_animation_state(
+                                        element.data_start,
+                                        element.kind.num_animation_bits(),
+                                        1,
+                                    );
+                                }
+                            }
                         }
                     }
                 }
