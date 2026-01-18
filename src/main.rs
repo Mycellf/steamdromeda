@@ -1,8 +1,8 @@
 pub(crate) mod camera;
 pub(crate) mod editor;
 pub(crate) mod physics;
-pub(crate) mod world;
 pub(crate) mod tooltip;
+pub(crate) mod world;
 
 use macroquad::{
     input::{KeyCode, MouseButton},
@@ -132,9 +132,6 @@ impl State {
                 self.fullscreen ^= true;
 
                 window::set_fullscreen(self.fullscreen);
-            }
-            KeyCode::Escape => {
-                macroquad::miniquad::window::quit();
             }
             _ => (),
         }

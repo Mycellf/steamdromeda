@@ -207,10 +207,12 @@ impl Editor {
             }
         } else if let Cursor::Grabbing(cursor) = &self.cursor {
             let get_all = macroquad::input::is_key_down(KeyCode::LeftShift)
-                || macroquad::input::is_key_down(KeyCode::RightShift);
+                || macroquad::input::is_key_down(KeyCode::RightShift)
+                || macroquad::input::is_key_down(KeyCode::Z);
 
             let get_none = macroquad::input::is_key_down(KeyCode::LeftControl)
-                || macroquad::input::is_key_down(KeyCode::RightControl);
+                || macroquad::input::is_key_down(KeyCode::RightControl)
+                || macroquad::input::is_key_down(KeyCode::X);
 
             let target_connections = if !get_none && self.is_cursor_valid() {
                 self.get_cursor_connections(tiles, &cursor, get_all)
@@ -1366,7 +1368,8 @@ impl Editor {
         match input {
             MouseButton::Left
                 if !tapped && macroquad::input::is_key_down(KeyCode::LeftShift)
-                    || macroquad::input::is_key_down(KeyCode::RightShift) =>
+                    || macroquad::input::is_key_down(KeyCode::RightShift)
+                    || macroquad::input::is_key_down(KeyCode::Z) =>
             {
                 if let Some(key) = self.get_hovered_entity(tiles) {
                     self.cursor = Cursor::Connecting(key);
@@ -1384,9 +1387,11 @@ impl Editor {
                 }
 
                 let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
-                    || macroquad::input::is_key_down(KeyCode::RightAlt);
+                    || macroquad::input::is_key_down(KeyCode::RightAlt)
+                    || macroquad::input::is_key_down(KeyCode::C);
                 let grab_all = macroquad::input::is_key_down(KeyCode::LeftControl)
-                    || macroquad::input::is_key_down(KeyCode::RightControl);
+                    || macroquad::input::is_key_down(KeyCode::RightControl)
+                    || macroquad::input::is_key_down(KeyCode::X);
 
                 self.grab_tile(tiles, mouse_index, copy, grab_all);
             }
@@ -1763,7 +1768,8 @@ impl Editor {
         }
 
         let no_connections = macroquad::input::is_key_down(KeyCode::LeftControl)
-            || macroquad::input::is_key_down(KeyCode::RightControl);
+            || macroquad::input::is_key_down(KeyCode::RightControl)
+            || macroquad::input::is_key_down(KeyCode::X);
 
         let connections = if let Cursor::Grabbing(cursor) = &self.cursor
             && !cursor.returning
@@ -1782,6 +1788,7 @@ impl Editor {
 
         let hovered_entity = if macroquad::input::is_key_down(KeyCode::LeftShift)
             || macroquad::input::is_key_down(KeyCode::RightShift)
+            || macroquad::input::is_key_down(KeyCode::Z)
         {
             Some(self.get_hovered_entity(tiles).unwrap_or(EntityKey::null()))
         } else {
@@ -1861,7 +1868,8 @@ impl Editor {
         }
 
         if (macroquad::input::is_key_down(KeyCode::LeftShift)
-            || macroquad::input::is_key_down(KeyCode::RightShift))
+            || macroquad::input::is_key_down(KeyCode::RightShift)
+            || macroquad::input::is_key_down(KeyCode::Z))
             && self.get_hovered_entity(tiles).is_some()
         {
             tooltip::draw_tooltip(

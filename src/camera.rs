@@ -1,4 +1,9 @@
-use macroquad::{camera::Camera2D, color::Color, math::Rect, texture::FilterMode};
+use macroquad::{
+    camera::Camera2D,
+    color::Color,
+    math::Rect,
+    texture::{DrawTextureParams, FilterMode},
+};
 use nalgebra::{Point2, Vector2, point, vector};
 
 use crate::physics::{Real, bounding_box::BoundingBox};
@@ -70,20 +75,30 @@ impl Camera {
 
             let size = self.screen_size_pixels();
 
-            let camera = Camera2D::from_display_rect(Rect {
-                x: offset.x as f32,
-                y: offset.y as f32,
-                w: size.x as f32,
-                h: size.y as f32,
-            });
+            macroquad::camera::set_default_camera();
 
-            macroquad::camera::set_camera(&camera);
-
-            macroquad::texture::draw_texture(
+            macroquad::texture::draw_texture_ex(
                 &render_target.texture,
                 0.0,
                 0.0,
                 Color::new(1.0, 1.0, 1.0, 1.0),
+                DrawTextureParams {
+                    dest_size: Some(
+                        vector![
+                            macroquad::window::screen_width(),
+                            macroquad::window::screen_height()
+                        ]
+                        .into(),
+                    ),
+                    source: Some(Rect {
+                        x: offset.x as f32,
+                        y: offset.y as f32,
+                        w: size.x as f32,
+                        h: size.y as f32,
+                    }),
+                    flip_y: true,
+                    ..Default::default()
+                },
             );
         }
 

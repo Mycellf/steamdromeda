@@ -400,7 +400,10 @@ impl World {
     pub fn key_down(&mut self, input: KeyCode) {
         match input {
             KeyCode::P => {
-                if macroquad::input::is_key_down(KeyCode::LeftShift) {
+                if macroquad::input::is_key_down(KeyCode::LeftShift)
+                    || macroquad::input::is_key_down(KeyCode::RightShift)
+                    || macroquad::input::is_key_down(KeyCode::Z)
+                {
                     self.paused = true;
                     self.physics.step(&self.tile_palette, self.follow_target);
                 } else {
@@ -427,7 +430,7 @@ impl World {
             KeyCode::GraveAccent => {
                 self.follow ^= true;
             }
-            KeyCode::Tab => {
+            KeyCode::Tab | KeyCode::Enter => {
                 if self.editor_enabled {
                     if self.editor.can_disable()
                         && let Some(core_entity) = self.editor.export_entities(
