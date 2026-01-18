@@ -86,6 +86,12 @@ impl Default for TilePalette {
             position += group.height + TILE_SIZE_PIXELS;
         }
 
+        for (_, &key) in &tile_palette.names {
+            let mut tile = tile_palette.kinds[key].clone();
+            tile.initialize_constructor(&tile_palette, key);
+            tile_palette.kinds[key] = tile;
+        }
+
         tile_palette
     }
 }
@@ -154,12 +160,16 @@ impl TilePalette {
         Some(kind.get_tile_shape(key, direction))
     }
 
-    pub fn get_tile_kind(&self, named_key: &TileKeyWithName) -> &TileKind {
+    pub fn get_key(&self, named_key: &TileKeyWithName) -> TileKindKey {
         if named_key.key.get().is_none() {
             named_key.key.set(Some(self.names[&named_key.name]));
         }
 
-        &self.kinds[named_key.key.get().unwrap()]
+        named_key.key.get().unwrap()
+    }
+
+    pub fn get_tile_kind(&self, named_key: &TileKeyWithName) -> &TileKind {
+        &self.kinds[self.get_key(named_key)]
     }
 }
 

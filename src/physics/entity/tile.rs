@@ -20,14 +20,16 @@ use miscellaneous_grids::{
 use nalgebra::{Isometry2, Point2, Scalar, UnitComplex, Vector2, point, vector};
 use rapier2d_f64::prelude::Cuboid;
 use serde::Deserialize;
+use slotmap::SlotMap;
 use small_slot_map::{ReuseEmptySlots, SmallSlotMap, new_small_key_type};
 
 use crate::physics::{
     Real, TILE_SIZE_PIXELS,
     bounding_box::BoundingBox,
     entity::{
-        EntityConnectionKey, Flow, FlowKey, FluidKind, TEMPERATURE_UNITS_PER_KELVIN,
-        tile::palette::{GroupKey, PalettePlacement},
+        EntityConnection, EntityConnectionKey, EntityKey, EntityTiles, Flow, FlowKey, FluidKind,
+        TEMPERATURE_UNITS_PER_KELVIN,
+        tile::palette::{GroupKey, PalettePlacement, TilePalette},
     },
 };
 
@@ -56,6 +58,8 @@ pub struct TileKind {
     pub colliders: Vec<(Point2<Real>, Cuboid)>,
 
     pub connections: TileDirectionSet<TileConnectionSet>,
+
+    pub constructor: SlotMap<EntityKey, EntityTiles>,
 }
 
 new_small_key_type! {
@@ -242,6 +246,116 @@ impl TileKind {
                     },
                 );
             }
+        }
+    }
+
+    pub fn initialize_constructor(&mut self, tiles: &TilePalette, key: TileKindKey) {
+        self.constructor = SlotMap::default();
+
+        let mut base_entity = EntityTiles::default();
+
+        let base_origin = (-self.shape.offset()).into();
+
+        base_entity
+            .inner
+            .insert_tile(
+                base_origin,
+                EntityTileData::new(self.default_material()),
+                self.get_tile_shape(key, TileDirection::Default),
+            )
+            .expect("entity should be empty");
+
+        if let Some(TileFunctionKind::PistonFerring {
+            attachment,
+            middle,
+            end,
+        }) = self
+            .functions
+            .iter()
+            .find(|&function| matches!(function, TileFunctionKind::PistonFerring { .. }))
+        {
+            assert_eq!(
+                self.shape,
+                TileShapeKind::Rect1x1,
+                "piston components must be 1x1 tiles"
+            );
+
+            let mut rod_entity = EntityTiles::default();
+
+            for (key, position) in [
+                (tiles.get_key(attachment), point![0, 0]),
+                (tiles.get_key(middle), point![-1, 0]),
+                (tiles.get_key(end), point![-2, 0]),
+            ] {
+                let tile_kind = &tiles.kinds[key];
+
+                assert_eq!(
+                    tile_kind.shape,
+                    TileShapeKind::Rect1x1,
+                    "piston components must be 1x1 tiles"
+                );
+
+                let material = if tile_kind.materials[TileMaterial::Brass].is_some() {
+                    TileMaterial::Brass
+                } else {
+                    tile_kind.default_material()
+                };
+
+                rod_entity
+                    .inner
+                    .insert_tile(
+                        position,
+                        EntityTileData::new(material),
+                        tile_kind.get_tile_shape(key, TileDirection::Default),
+                    )
+                    .expect("tiles should not overlap");
+            }
+
+            let ferring = self.constructor.insert(base_entity);
+            let rod = self.constructor.insert(rod_entity);
+
+            let [ferring_entity, rod_entity] = self
+                .constructor
+                .get_disjoint_mut([ferring, rod])
+                .expect("keys that were just inserted should still be valid");
+
+            let target_index = point![0, 0];
+
+            let connection = ferring_entity.connections.insert(EntityConnection {
+                target_entity: rod,
+                target_index,
+            });
+            ferring_entity
+                .inner
+                .get_tile_mut(target_index)
+                .expect("a tile should be present at 0, 0")
+                .tile
+                .connection = Some(connection);
+
+            let connection = rod_entity.connections.insert(EntityConnection {
+                target_entity: ferring,
+                target_index,
+            });
+            rod_entity
+                .inner
+                .get_tile_mut(target_index)
+                .expect("a tile should be present at 0, 0")
+                .tile
+                .connection = Some(connection);
+        } else {
+            self.constructor.insert(base_entity);
+        }
+    }
+
+    pub fn default_material(&self) -> TileMaterial {
+        unsafe {
+            let material = self
+                .materials
+                .0
+                .iter()
+                .position(Option::is_some)
+                .unwrap_or_default() as u8;
+            std::mem::transmute::<u8, TileMaterial>(material)
         }
     }
 }
