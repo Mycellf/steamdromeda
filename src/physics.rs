@@ -51,14 +51,14 @@ impl Physics {
 
         self.rapier.step();
 
-        self.update_display_positions(tiles, root_entity);
+        self.update_entity_collisions(tiles, root_entity);
 
         for (_, entity) in &mut self.entities {
             entity.step_after(&mut self.rapier, tiles);
         }
     }
 
-    pub fn update_display_positions(
+    pub fn update_entity_collisions(
         &mut self,
         tiles: &TilePalette,
         root_entity: Option<EntityKey>,
@@ -206,7 +206,7 @@ impl Physics {
 
                         let IndexedTileMut {
                             tile: tile_1,
-                            shape: _,
+                            shape: shape_1,
                             origin: _,
                         } = entity_1
                             .tiles
@@ -216,7 +216,7 @@ impl Physics {
 
                         let IndexedTileMut {
                             tile: tile_2,
-                            shape: _,
+                            shape: shape_2,
                             origin: _,
                         } = entity_2
                             .tiles
@@ -229,6 +229,51 @@ impl Physics {
 
                         tile_1.temperature = tile_1.temperature.saturating_add_signed(transfer);
                         tile_2.temperature = tile_2.temperature.saturating_sub_signed(transfer);
+
+                        if manifold.subshape1 == tile_1.collider_start as u32
+                            && manifold.subshape2 == tile_2.collider_start as u32
+                        {
+                            let tile_kind_1 = &tiles.kinds[shape_1.tile_kind];
+                            if !tile_kind_1.contains_function(TileFunctionKind::PipeConnector) {
+                                continue;
+                            }
+
+                            let tile_kind_2 = &tiles.kinds[shape_2.tile_kind];
+                            if !tile_kind_2.contains_function(TileFunctionKind::PipeConnector) {
+                                continue;
+                            }
+
+                            let Some(flow_key_1) = tile_1.fluids[0] else {
+                                continue;
+                            };
+
+                            let Some(flow_key_2) = tile_2.fluids[0] else {
+                                continue;
+                            };
+
+                            let flow_1 = &mut entity_1.tiles.flows[flow_key_1];
+                            let flow_2 = &mut entity_2.tiles.flows[flow_key_2];
+
+                            if flow_1.fluid_kind.is_some()
+                                && flow_2.fluid_kind.is_some()
+                                && flow_1.fluid_kind != flow_2.fluid_kind
+                            {
+                                continue;
+                            }
+
+                            let total_capacity = flow_1.fluid_capacity + flow_2.fluid_capacity;
+                            let total_amount = flow_1.fluid_amount + flow_2.fluid_amount;
+                            let fluid_kind = flow_1.fluid_kind.or(flow_2.fluid_kind);
+
+                            flow_1.fluid_amount =
+                                (total_amount as u64 * flow_1.fluid_capacity as u64
+                                    / total_capacity as u64) as u32;
+                            flow_1.fluid_amount = flow_1.fluid_amount.min(flow_1.fluid_capacity);
+                            flow_2.fluid_amount = total_amount - flow_1.fluid_amount;
+
+                            flow_1.fluid_kind = fluid_kind;
+                            flow_2.fluid_kind = fluid_kind;
+                        }
                     }
                 }
 

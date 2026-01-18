@@ -355,9 +355,7 @@ pub enum TileFunctionKind {
     InfiniteFluidSource {
         fluid: FluidKind,
     },
-    PipeConnector {
-        target_collider: u16,
-    },
+    PipeConnector,
 }
 
 #[derive(Clone, Debug, Deserialize)]

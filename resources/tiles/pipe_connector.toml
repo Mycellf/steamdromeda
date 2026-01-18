@@ -13,19 +13,27 @@ mass = 0.5
 fluid_capacity = 1000
 
 [[function]]
-kind.PipeConnector = { target_collider = 0 }
+kind.PipeConnector = {}
 
 [[element]]
 position = [0, 0]
 kind.Plunger = {}
 
 [[collider]]
-min = [7, 2]
-size = [1, 4]
+min = [7, 3]
+size = [1, 2]
 
 [[collider]]
 min = [0, 2]
 size = [7, 4]
+
+[[collider]]
+min = [7, 2]
+size = [1, 1]
+
+[[collider]]
+min = [7, 5]
+size = [1, 1]
 
 [[connections]]
 tile = [0, 0]
