@@ -22,7 +22,8 @@ use crate::{
             Entity, EntityConnection, EntityKey, EntityKind, EntityTiles,
             tile::{
                 EntityTileData, EntityTileShape, TileConnection, TileDirection, TileFunctionKind,
-                TileMaterial, palette::TilePalette,
+                TileMaterial,
+                palette::{self, TilePalette},
             },
         },
         rapier_info::RapierInfo,
@@ -73,6 +74,22 @@ pub struct GrabbingCursor {
 }
 
 impl GrabbingCursor {
+    /// Assumes that the given entities do not contain the core
+    pub fn from_entity(entities: SlotMap<EntityKey, EntityTiles>, offset: Vector2<Real>) -> Self {
+        Self {
+            core_entity: None,
+            entities,
+            offset,
+            original_position: None,
+            original_connections: None,
+            rotation_offset: TileDirection::Default,
+
+            target_position: None,
+            target_connections: SecondaryMap::default(),
+            returning: false,
+        }
+    }
+
     pub fn set_target_position(
         &mut self,
         mouse_position: Point2<Real>,
@@ -1749,6 +1766,16 @@ impl Editor {
         fluid_material: &Material,
         debug: bool,
     ) {
+        tiles.draw(
+            tile_atlas,
+            self.origin
+                + vector![
+                    -palette::MAX_WIDTH - TILE_SIZE_PIXELS * 1.5,
+                    (self.size.y as Real * TILE_SIZE_PIXELS / 2.0 + tiles.height / 2.0).floor(),
+                ],
+            debug,
+        );
+
         macroquad::shapes::draw_rectangle(
             self.origin.x as f32,
             self.origin.y as f32,

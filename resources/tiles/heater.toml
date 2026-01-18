@@ -2,8 +2,8 @@ name = "heater"
 display = "Heater"
 shape = "Rect2x1"
 
-palette.group = "tanks"
-palette.sort = 30
+palette.group = "heating"
+palette.sort = 20
 
 texture.origin = [152, 0]
 

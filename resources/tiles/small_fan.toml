@@ -2,6 +2,8 @@ name = "small_fan"
 display = "Small Fan"
 shape = "Rect1x1"
 
+# Expanding up by one happens to look better with the default palette
+palette.expand_size.up = 1
 palette.group = "fans"
 palette.sort = 10
 

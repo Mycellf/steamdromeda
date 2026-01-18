@@ -7,13 +7,17 @@ name = "fans"
 sort = 20
 
 [[group]]
-name = "tanks"
+name = "heating"
 sort = 30
 
 [[group]]
-name = "pipes"
+name = "tanks"
 sort = 40
 
 [[group]]
-name = "kinetics"
+name = "pipes"
 sort = 50
+
+[[group]]
+name = "kinetics"
+sort = 60

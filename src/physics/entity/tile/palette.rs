@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 
 use include_dir::{Dir, include_dir};
+use macroquad::{color::Color, texture::Texture2D};
 use miscellaneous_grids::tile_rect::TileRect;
 use nalgebra::{Point2, point, vector};
 use rapier2d_f64::parry::utils::hashmap::HashMap;
@@ -10,11 +11,17 @@ use small_slot_map::{InvalidateEmptySlots, SmallSlotMap};
 use crate::physics::{
     Real, TILE_SIZE_PIXELS,
     bounding_box::BoundingBox,
-    entity::tile::{
-        EntityTileShape, TileDirection, TileKeyWithName, TileKind, TileKindKey,
-        deserialize::TileGroupsDeserialize,
+    entity::{
+        Entity,
+        tile::{
+            EntityTileShape, TileDirection, TileKeyWithName, TileKind, TileKindKey,
+            deserialize::TileGroupsDeserialize,
+        },
     },
 };
+
+pub const GROUP_PADDING: Real = 4.0;
+pub const MAX_WIDTH: Real = 28.0;
 
 static TILES: Dir = include_dir!("steamdromeda/resources/tiles");
 static GROUPS: &str = include_str!("../../../../resources/palette.toml");
@@ -26,6 +33,8 @@ pub struct TilePalette {
 
     pub groups: SlotMap<GroupKey, Group>,
     pub group_names: HashMap<String, GroupKey>,
+
+    pub height: Real,
 }
 
 impl Default for TilePalette {
@@ -33,8 +42,11 @@ impl Default for TilePalette {
         let mut tile_palette = Self {
             kinds: SmallSlotMap::default(),
             names: HashMap::default(),
+
             groups: SlotMap::default(),
             group_names: HashMap::default(),
+
+            height: 0.0,
         };
 
         let groups = match toml::de::from_str::<TileGroupsDeserialize>(GROUPS) {
@@ -83,8 +95,10 @@ impl Default for TilePalette {
         for group in group_ordering {
             let group = &mut tile_palette.groups[group];
             group.position = position;
-            position += group.height + TILE_SIZE_PIXELS;
+            position -= group.height + GROUP_PADDING;
         }
+
+        tile_palette.height = position.abs() - GROUP_PADDING;
 
         for (_, &key) in &tile_palette.names {
             let mut tile = tile_palette.kinds[key].clone();
@@ -97,6 +111,31 @@ impl Default for TilePalette {
 }
 
 impl TilePalette {
+    pub fn draw(&self, tile_atlas: &Texture2D, origin: Point2<Real>, debug: bool) {
+        for (_, group) in &self.groups {
+            for &(key, ref placement) in &group.occupants {
+                let tile_kind = &self.kinds[key];
+
+                let mut position = origin + placement.position.coords;
+
+                position.y += group.position;
+
+                Entity::draw_group(
+                    self,
+                    tile_atlas,
+                    |_, _| Color::new(1.0, 1.0, 1.0, 1.0),
+                    debug,
+                    true,
+                    None,
+                    tile_kind
+                        .constructor
+                        .iter()
+                        .map(|(key, entity)| (position, key, entity)),
+                );
+            }
+        }
+    }
+
     pub fn insert_tile_kind(&mut self, mut tile_kind: TileKind) -> TileKindKey {
         let palette = if let Some(palette_placement) = &mut tile_kind.palette_placement {
             palette_placement.group_key =
@@ -136,7 +175,7 @@ impl TilePalette {
                     .sort
             });
 
-            occupants.insert(index, (key, GroupPlacement::default()));
+            occupants.insert(index, (key, TileKindGroupPlacement::default()));
         }
 
         key
@@ -178,7 +217,7 @@ pub struct Group {
     pub name: String,
     pub sort: i32,
 
-    pub occupants: Vec<(TileKindKey, GroupPlacement)>,
+    pub occupants: Vec<(TileKindKey, TileKindGroupPlacement)>,
     pub height: Real,
     pub position: Real,
 }
@@ -188,9 +227,6 @@ new_key_type! {
 }
 
 impl Group {
-    pub const PADDING: Real = 4.0;
-    pub const WIDTH: Real = 28.0;
-
     pub fn update_tile_positions(
         &mut self,
         kinds: &SmallSlotMap<TileKindKey, TileKind, InvalidateEmptySlots>,
@@ -206,20 +242,20 @@ impl Group {
 
             let mut right_edge = position.x + tile_bounds.size().x;
 
-            if right_edge > Self::WIDTH {
+            if right_edge > MAX_WIDTH {
                 position.x = 0.0;
-                position.y -= layer_height + Self::PADDING;
+                position.y -= layer_height + GROUP_PADDING;
                 right_edge = tile_bounds.size().x;
             }
 
             let corner = position - vector![0.0, tile_bounds.size().y];
 
-            self.height = self.height.max(corner.y);
+            self.height = self.height.max(corner.y.abs());
 
             placement.position = corner - tile_bounds.min.coords;
             layer_height = layer_height.max(tile_bounds.size().y);
 
-            position.x = right_edge + Self::PADDING;
+            position.x = right_edge + GROUP_PADDING;
         }
     }
 }
@@ -244,6 +280,6 @@ impl PalettePlacement {
 }
 
 #[derive(Clone, Default, Debug)]
-pub struct GroupPlacement {
+pub struct TileKindGroupPlacement {
     pub position: Point2<Real>,
 }
