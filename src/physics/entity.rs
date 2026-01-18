@@ -246,7 +246,7 @@ impl Entity {
                             continue;
                         }
 
-                        if !self.controllable || macroquad::input::is_key_down(KeyCode::E) {
+                        if !self.controllable || macroquad::input::is_key_down(KeyCode::H) {
                             active = true;
                             tile.temperature = tile.temperature.saturating_add(*heat_speed);
                             flow.fluid_amount -= *burn_speed;
