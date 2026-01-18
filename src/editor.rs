@@ -571,6 +571,8 @@ impl Editor {
         core_entity.update_flows(tiles);
 
         self.core_entity = Some(self.entities.insert(core_entity));
+
+        self.update_connected_entities();
     }
 
     pub fn place_cursor(&mut self, tiles: &TilePalette) {
