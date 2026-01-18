@@ -324,6 +324,7 @@ impl TileKind {
             let connection = ferring_entity.connections.insert(EntityConnection {
                 target_entity: rod,
                 target_index,
+                joint: None,
             });
             ferring_entity
                 .inner
@@ -335,6 +336,7 @@ impl TileKind {
             let connection = rod_entity.connections.insert(EntityConnection {
                 target_entity: ferring,
                 target_index,
+                joint: None,
             });
             rod_entity
                 .inner

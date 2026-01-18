@@ -15,8 +15,8 @@ use miscellaneous_grids::{
 };
 use nalgebra::{Isometry2, Point2, UnitComplex, Vector2, point, vector};
 use rapier2d_f64::prelude::{
-    ColliderBuilder, ColliderHandle, MassProperties, RigidBodyBuilder, RigidBodyHandle,
-    RigidBodyType, SharedShape,
+    ColliderBuilder, ColliderHandle, ImpulseJointHandle, MassProperties, RigidBodyBuilder,
+    RigidBodyHandle, RigidBodyType, SharedShape,
 };
 use serde::Deserialize;
 use slotmap::{SecondaryMap, new_key_type};
@@ -195,9 +195,10 @@ impl Entity {
                         };
                         let flow = &mut self.tiles.flows[flow_key];
 
-                        if flow.fluid_amount < *burn_speed || flow.fluid_kind != Some(*fuel) {
-                            continue;
-                        }
+                        // DEBUG:
+                        // if flow.fluid_amount < *burn_speed || flow.fluid_kind != Some(*fuel) {
+                        //     continue;
+                        // }
 
                         let direction = function_direction.rotate_by(*tile_direction);
 
@@ -212,7 +213,8 @@ impl Entity {
                             rigid_body.add_force(force.into(), true);
                             active = true;
                             tile.temperature = tile.temperature.saturating_add(*heat_speed);
-                            flow.fluid_amount -= *burn_speed;
+                            // DEBUG:
+                            // flow.fluid_amount -= *burn_speed;
                         }
                     }
                     TileFunctionKind::PistonFerring { .. } => (),
@@ -1025,6 +1027,7 @@ new_small_key_type! {
 pub struct EntityConnection {
     pub target_entity: EntityKey,
     pub target_index: TileIndex,
+    pub joint: Option<ImpulseJointHandle>,
 }
 
 new_small_key_type! {

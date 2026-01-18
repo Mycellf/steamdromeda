@@ -466,29 +466,34 @@ impl Editor {
                     .iter()
                     .any(|kind| matches!(kind, TileFunctionKind::PistonFerring { .. }))
                 {
+                    let connection_key = tile
+                        .connection
+                        .expect("piston ferrings should have a connection");
+
                     piston_connections.push((
+                        connection_key,
                         EntityConnection {
                             target_entity: key,
                             target_index: origin,
+                            joint: None,
                         },
-                        entity.tiles.connections[tile
-                            .connection
-                            .expect("piston ferrings should have a connection")],
+                        entity.tiles.connections[connection_key],
                     ));
                 }
             }
         }
 
-        for (piston_ferring, piston_rod) in piston_connections {
-            let ferring_entity = &entities[piston_ferring.target_entity];
-            let rod_entity = &entities[piston_rod.target_entity];
+        for (connection_key, piston_ferring, piston_rod) in piston_connections {
+            let [ferring_entity, rod_entity] = entities
+                .get_disjoint_mut([piston_ferring.target_entity, piston_rod.target_entity])
+                .expect("piston connections should be valid");
 
             let (attachment_point, direction, length) =
                 Self::get_piston_info(tiles, &rod_entity.tiles, piston_rod.target_index);
 
             let motion_range = (length - 1) as Real * TILE_SIZE_PIXELS;
 
-            rapier.impulse_joints.insert(
+            let joint = rapier.impulse_joints.insert(
                 ferring_entity.rigid_body,
                 rod_entity.rigid_body,
                 PrismaticJointBuilder::new(direction.offset().into())
@@ -499,6 +504,8 @@ impl Editor {
                     .limits([0.0, motion_range]),
                 false,
             );
+
+            ferring_entity.tiles.connections[connection_key].joint = Some(joint);
         }
 
         Some(changes[core_entity])
