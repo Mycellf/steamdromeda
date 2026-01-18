@@ -20,25 +20,29 @@ pub static RENDERED_FONT: LazyLock<Font> = LazyLock::new(|| {
     font
 });
 
-pub fn draw_tooltip(
+pub fn draw_tooltip<'a>(
     origin: Point2<Real>,
-    lines: &[TooltipLine],
+    lines: impl Iterator<Item = &'a TooltipLine> + Clone,
     screen_bounds: Option<BoundingBox>,
     scale: f64,
 ) {
     const OFFSET: Real = 2.0;
 
     let mut origin = origin.map(|x| x.round()) + vector![OFFSET, -OFFSET] * scale;
+    let mut count = 0usize;
 
     let Some(TextDimensions { width, .. }) = lines
-        .iter()
-        .map(|line| macroquad::text::measure_text(&line.text, Some(&RENDERED_FONT), 8, 1.0))
+        .clone()
+        .map(|line| {
+            count += 1;
+            macroquad::text::measure_text(&line.text, Some(&RENDERED_FONT), 8, 1.0)
+        })
         .max_by(|a, b| a.width.total_cmp(&b.width))
     else {
         return;
     };
 
-    let inner_size = vector![width as Real, lines.len() as Real * 8.0 - 3.0] * scale;
+    let inner_size = vector![width as Real, count as Real * 8.0 - 3.0] * scale;
     let size = inner_size + vector![1.0, 2.0] * scale;
 
     if let Some(screen_bounds) = screen_bounds {
@@ -63,7 +67,7 @@ pub fn draw_tooltip(
 
     let inner_origin = origin + vector![1.0, -6.0] * scale;
 
-    for (i, line) in lines.iter().enumerate() {
+    for (i, line) in lines.enumerate() {
         let position = inner_origin - vector![0.0, i as Real * 8.0] * scale;
 
         macroquad::text::draw_text_ex(

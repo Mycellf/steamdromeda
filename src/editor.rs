@@ -29,7 +29,7 @@ use crate::{
         },
         rapier_info::RapierInfo,
     },
-    tooltip,
+    tooltip::{self, TooltipLine},
 };
 
 pub const PALETTE_DISTANCE: Real = TILE_SIZE_PIXELS * 2.0 + 2.0;
@@ -47,7 +47,8 @@ pub struct Editor {
 
     pub connected: SecondaryMap<EntityKey, ()>,
 
-    pub selected_palette_tile: Option<(Point2<Real>, TileKindKey)>,
+    pub hovered_palette_tile: Option<(Point2<Real>, TileKindKey)>,
+    pub hovered_tile: Option<(TileIndex, EntityKey)>,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -181,7 +182,8 @@ impl Editor {
 
             connected: SecondaryMap::default(),
 
-            selected_palette_tile: None,
+            hovered_palette_tile: None,
+            hovered_tile: None,
         };
         new.add_core(tiles);
 
@@ -222,18 +224,35 @@ impl Editor {
             cursor.target_connections = target_connections;
         }
 
-        self.selected_palette_tile = None;
+        self.hovered_palette_tile = None;
+        self.hovered_tile = None;
 
-        if matches!(self.cursor, Cursor::Empty) && self.mouse_position.x <= -PALETTE_DISTANCE {
-            'outer: for (position, tile_kind_key, tile_kind) in
-                tiles.iter_tile_palette(self.local_palette_origin(tiles))
-            {
-                let mouse_position = self.mouse_position - position.coords;
-                let mouse_index = (mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
+        if matches!(self.cursor, Cursor::Empty) {
+            'outer: {
+                if self.mouse_position.x <= -PALETTE_DISTANCE {
+                    for (position, tile_kind_key, tile_kind) in
+                        tiles.iter_tile_palette(self.local_palette_origin(tiles))
+                    {
+                        let mouse_position = self.mouse_position - position.coords;
+                        let mouse_index =
+                            (mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
 
-                for (_, entity) in &tile_kind.constructor {
+                        for (_, entity) in &tile_kind.constructor {
+                            if entity.inner.offset_of(mouse_index).is_some() {
+                                self.hovered_palette_tile = Some((position, tile_kind_key));
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+
+                let mouse_index =
+                    (self.mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
+
+                if let Some(entity_key) = self.get_hovered_entity(tiles) {
+                    let entity = &self.entities[entity_key];
                     if entity.inner.offset_of(mouse_index).is_some() {
-                        self.selected_palette_tile = Some((position, tile_kind_key));
+                        self.hovered_tile = Some((mouse_index, entity_key));
                         break 'outer;
                     }
                 }
@@ -1351,7 +1370,7 @@ impl Editor {
                 }
             }
             MouseButton::Left if !tapped => {
-                if let Some((position, tile_kind_key)) = self.selected_palette_tile {
+                if let Some((position, tile_kind_key)) = self.hovered_palette_tile {
                     let tile_kind = &tiles.kinds[tile_kind_key];
 
                     self.cursor = Cursor::Grabbing(GrabbingCursor::from_entities(
@@ -1423,6 +1442,8 @@ impl Editor {
                     if tile_kind.materials[new_material].is_some() {
                         tile.material = new_material;
                     }
+
+                    self.update_tile_materias(tiles);
                 }
             }
             _ => (),
@@ -1836,15 +1857,96 @@ impl Editor {
             );
         }
 
-        if let Some((_, tile_kind_key)) = self.selected_palette_tile {
+        if (macroquad::input::is_key_down(KeyCode::LeftShift)
+            || macroquad::input::is_key_down(KeyCode::RightShift))
+            && self.get_hovered_entity(tiles).is_some()
+        {
+            tooltip::draw_tooltip(
+                self.mouse_position + self.origin.coords,
+                [TooltipLine {
+                    color: Color::new(1.0, 1.0, 1.0, 1.0),
+                    text: "Click and drag to connect".to_owned(),
+                }]
+                .iter(),
+                screen_bounds,
+                1.0,
+            );
+        } else if let Some((_, tile_kind_key)) = self.hovered_palette_tile {
             let tile_kind = &tiles.kinds[tile_kind_key];
 
             tooltip::draw_tooltip(
                 self.mouse_position + self.origin.coords,
-                &tile_kind.tooltip,
+                tile_kind.tooltip.iter(),
                 screen_bounds,
                 1.0,
             );
+        } else if let Some((tile_index, entity_key)) = self.hovered_tile {
+            let Some(entity) = self.entities.get(entity_key) else {
+                return;
+            };
+
+            if let Some(IndexedTile {
+                tile: &EntityTileData { material, .. },
+                shape: &EntityTileShape { tile_kind, .. },
+                origin: _,
+            }) = entity.inner.get_tile(tile_index)
+            {
+                let tile_kind = &tiles.kinds[tile_kind];
+
+                let function_message = match tile_kind.functions.first() {
+                    Some(
+                        TileFunctionKind::PistonFerring { .. }
+                        | TileFunctionKind::PistonRodEnd
+                        | TileFunctionKind::PistonRodMiddle
+                        | TileFunctionKind::PistonRodAttachment,
+                    ) => &[TooltipLine {
+                        color: Color::new(0.75, 0.75, 0.75, 1.0),
+                        text: "Right click to extend".to_owned(),
+                    }][..],
+                    _ => &[],
+                };
+
+                let material_message = match material {
+                    TileMaterial::Copper => Some(TooltipLine {
+                        color: Color::new(0.5, 0.5, 0.5, 1.0),
+                        text: "Copper".to_owned(),
+                    }),
+                    TileMaterial::Brass => Some(TooltipLine {
+                        color: Color::new(0.5, 0.5, 0.5, 1.0),
+                        text: "Brass (movable)".to_owned(),
+                    }),
+                    TileMaterial::Steel => Some(TooltipLine {
+                        color: Color::new(0.5, 0.5, 0.5, 1.0),
+                        text: "Steel (heavy/insulated)".to_owned(),
+                    }),
+                    _ => None,
+                };
+
+                let toggle_message = match material {
+                    TileMaterial::Copper | TileMaterial::Steel
+                        if tile_kind.materials[TileMaterial::Copper].is_some()
+                            && tile_kind.materials[TileMaterial::Steel].is_some() =>
+                    {
+                        Some(TooltipLine {
+                            color: Color::new(0.5, 0.5, 0.5, 1.0),
+                            text: "Middle click to toggle".to_owned(),
+                        })
+                    }
+                    _ => None,
+                };
+
+                tooltip::draw_tooltip(
+                    self.mouse_position + self.origin.coords,
+                    tile_kind
+                        .tooltip
+                        .iter()
+                        .chain(function_message)
+                        .chain(material_message.as_ref())
+                        .chain(toggle_message.as_ref()),
+                    screen_bounds,
+                    1.0,
+                );
+            }
         }
     }
 

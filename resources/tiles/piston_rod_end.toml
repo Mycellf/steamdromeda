@@ -1,5 +1,5 @@
 name = "piston_rod_end"
-display = "Piston Rod End"
+display = "Piston Rod"
 shape = "Rect1x1"
 
 layer = 0

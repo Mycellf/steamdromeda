@@ -202,14 +202,7 @@ impl World {
                     }
                 } else {
                     if let Some(target) = self.follow_target {
-                        if macroquad::input::is_key_down(KeyCode::LeftShift)
-                            || macroquad::input::is_key_down(KeyCode::RightShift)
-                        {
-                            self.physics.entities[target]
-                                .set_kind(&mut self.physics.rapier, EntityKind::Fixed);
-                        } else {
-                            self.physics.remove_entity_recursive(target);
-                        }
+                        self.physics.remove_entity_recursive(target);
                         self.follow_target = None;
                     }
 
