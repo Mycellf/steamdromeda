@@ -166,28 +166,38 @@ impl TilePalette {
             }
         }
 
-        for (_, group) in &self.groups {
-            for &(key, ref placement) in &group.occupants {
-                let tile_kind = &self.kinds[key];
-
-                let mut position = origin + placement.position.coords;
-
-                position.y += group.position;
-
-                Entity::draw_group(
-                    self,
-                    tile_atlas,
-                    |_, _| Color::new(1.0, 1.0, 1.0, 1.0),
-                    debug,
-                    true,
-                    None,
-                    tile_kind
-                        .constructor
-                        .iter()
-                        .map(|(key, entity)| (position, key, entity)),
-                );
-            }
+        for (position, _, tile_kind) in self.iter_tile_palette(origin) {
+            Entity::draw_group(
+                self,
+                tile_atlas,
+                |_, _| Color::new(1.0, 1.0, 1.0, 1.0),
+                debug,
+                true,
+                None,
+                tile_kind
+                    .constructor
+                    .iter()
+                    .map(|(key, entity)| (position, key, entity)),
+            );
         }
+    }
+
+    pub fn iter_tile_palette(
+        &self,
+        origin: Point2<Real>,
+    ) -> impl Iterator<Item = (Point2<Real>, TileKindKey, &TileKind)> {
+        self.groups
+            .iter()
+            .map(move |(_, group)| {
+                group.occupants.iter().map(move |&(key, ref placement)| {
+                    (
+                        origin + placement.position.coords + vector![0.0, group.position],
+                        key,
+                        &self.kinds[key],
+                    )
+                })
+            })
+            .flatten()
     }
 
     pub fn insert_tile_kind(&mut self, mut tile_kind: TileKind) -> TileKindKey {

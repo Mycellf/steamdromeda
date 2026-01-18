@@ -77,7 +77,7 @@ pub struct GrabbingCursor {
 
 impl GrabbingCursor {
     /// Assumes that the given entities do not contain the core
-    pub fn from_entity(entities: SlotMap<EntityKey, EntityTiles>, offset: Vector2<Real>) -> Self {
+    pub fn from_entities(entities: SlotMap<EntityKey, EntityTiles>, offset: Vector2<Real>) -> Self {
         Self {
             core_entity: None,
             entities,
@@ -177,7 +177,7 @@ impl Editor {
 
             connected: SecondaryMap::default(),
         };
-        new.add_test_tiles(tiles);
+        new.add_core(tiles);
 
         new
     }
@@ -504,132 +504,23 @@ impl Editor {
         Some(changes[core_entity])
     }
 
-    pub fn add_test_tiles(&mut self, tiles: &TilePalette) {
+    pub fn add_core(&mut self, tiles: &TilePalette) {
         let mut core_entity = EntityTiles::default();
 
-        for (position, name) in [(point![4, 4], "core")] {
-            core_entity
-                .inner
-                .insert_tile(
-                    position,
-                    EntityTileData::new(TileMaterial::Copper),
-                    tiles
-                        .get_tile_shape(tiles.names[name], TileDirection::Default)
-                        .unwrap(),
-                )
-                .expect("tiles shouldn't overlap");
-        }
+        core_entity
+            .inner
+            .insert_tile(
+                point![4, 4],
+                EntityTileData::new(TileMaterial::Copper),
+                tiles
+                    .get_tile_shape(tiles.names["core"], TileDirection::Default)
+                    .unwrap(),
+            )
+            .expect("tiles shouldn't overlap");
 
         core_entity.update_flows(tiles);
 
         self.core_entity = Some(self.entities.insert(core_entity));
-
-        let mut palette_entity = EntityTiles::default();
-
-        for (position, name) in [
-            (point![0, 0], "hull"),
-            (point![0, 1], "big_fan"),
-            (point![0, 2], "small_fan"),
-            (point![0, 3], "big_hull"),
-            (point![0, 4], "tank"),
-            (point![1, 6], "cross_pipe"),
-            (point![0, 7], "passover_pipe"),
-            (point![1, 7], "tee_pipe"),
-            (point![0, 8], "straight_pipe"),
-            (point![0, 6], "corner_pipe"),
-            (point![1, 8], "hull"),
-            (point![2, 7], "heater"),
-            (point![4, 7], "boiler"),
-            (point![5, 7], "infinite_steam_source"),
-            (point![6, 7], "infinite_water_source"),
-            (point![7, 7], "infinite_fuel_source"),
-            (point![8, 7], "pipe_connector"),
-        ] {
-            palette_entity
-                .inner
-                .insert_tile(
-                    position,
-                    EntityTileData::new(TileMaterial::Copper),
-                    tiles
-                        .get_tile_shape(tiles.names[name], TileDirection::Default)
-                        .unwrap(),
-                )
-                .expect("tiles shouldn't overlap");
-        }
-
-        palette_entity.update_flows(tiles);
-
-        self.entities.insert(palette_entity);
-
-        let mut new_entity_1 = EntityTiles::default();
-
-        for (position, name) in [
-            (point![2, 8], "piston_rod_end"),
-            (point![3, 8], "piston_rod"),
-            (point![4, 8], "piston_rod_attachment"),
-        ] {
-            new_entity_1
-                .inner
-                .insert_tile(
-                    position,
-                    EntityTileData::new(TileMaterial::Brass),
-                    tiles
-                        .get_tile_shape(tiles.names[name], TileDirection::Default)
-                        .unwrap(),
-                )
-                .expect("tiles shouldn't overlap");
-        }
-
-        new_entity_1.update_flows(tiles);
-
-        let mut new_entity_2 = EntityTiles::default();
-
-        for (position, name) in [(point![4, 8], "piston_ferring")] {
-            new_entity_2
-                .inner
-                .insert_tile(
-                    position,
-                    EntityTileData::new(TileMaterial::Copper),
-                    tiles
-                        .get_tile_shape(tiles.names[name], TileDirection::Default)
-                        .unwrap(),
-                )
-                .expect("tiles shouldn't overlap");
-        }
-
-        new_entity_2.update_flows(tiles);
-
-        let new_entity_2 = self.entities.insert(new_entity_2);
-
-        let target_index = point![4, 8];
-
-        let connection = new_entity_1.connections.insert(EntityConnection {
-            target_entity: new_entity_2,
-            target_index,
-        });
-        new_entity_1
-            .inner
-            .get_tile_mut(target_index)
-            .unwrap()
-            .tile
-            .connection = Some(connection);
-
-        let new_entity_1 = self.entities.insert(new_entity_1);
-
-        let new_entity_2 = &mut self.entities[new_entity_2];
-
-        let connection = new_entity_2.connections.insert(EntityConnection {
-            target_entity: new_entity_1,
-            target_index,
-        });
-        new_entity_2
-            .inner
-            .get_tile_mut(target_index)
-            .unwrap()
-            .tile
-            .connection = Some(connection);
-
-        self.update_connected_entities();
     }
 
     pub fn place_cursor(&mut self, tiles: &TilePalette) {
@@ -1429,6 +1320,26 @@ impl Editor {
                 }
             }
             MouseButton::Left if !tapped => {
+                if self.mouse_position.x <= -PALETTE_DISTANCE {
+                    for (position, _, tile_kind) in
+                        tiles.iter_tile_palette(self.local_palette_origin(tiles))
+                    {
+                        let mouse_position = self.mouse_position - position.coords;
+                        let mouse_index =
+                            (mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
+
+                        for (_, entity) in &tile_kind.constructor {
+                            if entity.inner.offset_of(mouse_index).is_some() {
+                                self.cursor = Cursor::Grabbing(GrabbingCursor::from_entities(
+                                    tile_kind.constructor.clone(),
+                                    -mouse_position.coords,
+                                ));
+                                return;
+                            }
+                        }
+                    }
+                }
+
                 let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
                     || macroquad::input::is_key_down(KeyCode::RightAlt);
                 let grab_all = macroquad::input::is_key_down(KeyCode::LeftControl)
@@ -1636,7 +1547,7 @@ impl Editor {
             Cursor::Empty => (),
             Cursor::Grabbing(cursor) => {
                 if cursor.target_position.is_none() {
-                    if self.mouse_position.x < -24.0 {
+                    if self.mouse_position.x < -PALETTE_DISTANCE + 4.0 {
                         if let Some((core_entity, core_index)) = self.core_location_in_cursor(tiles)
                         {
                             self.reset_cursor_keeping_core(core_entity, core_index);
@@ -1761,6 +1672,17 @@ impl Editor {
         self.mouse_position = position - self.origin.coords;
     }
 
+    pub fn local_palette_origin(&self, tiles: &TilePalette) -> Point2<Real> {
+        point![
+            -MAX_PALETTE_WIDTH - PALETTE_DISTANCE,
+            (self.size.y as Real * TILE_SIZE_PIXELS / 2.0 + tiles.height / 2.0).floor(),
+        ]
+    }
+
+    pub fn world_palette_origin(&self, tiles: &TilePalette) -> Point2<Real> {
+        self.origin + self.local_palette_origin(tiles).coords
+    }
+
     pub fn draw(
         &self,
         tiles: &TilePalette,
@@ -1768,15 +1690,7 @@ impl Editor {
         fluid_material: &Material,
         debug: bool,
     ) {
-        tiles.draw(
-            tile_atlas,
-            self.origin
-                + vector![
-                    -MAX_PALETTE_WIDTH - PALETTE_DISTANCE,
-                    (self.size.y as Real * TILE_SIZE_PIXELS / 2.0 + tiles.height / 2.0).floor(),
-                ],
-            debug,
-        );
+        tiles.draw(tile_atlas, self.world_palette_origin(tiles), debug);
 
         macroquad::shapes::draw_rectangle(
             self.origin.x as f32,
