@@ -10,10 +10,14 @@ use small_slot_map::{InvalidateEmptySlots, SmallSlotMap};
 use crate::physics::{
     Real, TILE_SIZE_PIXELS,
     bounding_box::BoundingBox,
-    entity::tile::{EntityTileShape, TileDirection, TileKeyWithName, TileKind, TileKindKey},
+    entity::tile::{
+        EntityTileShape, TileDirection, TileKeyWithName, TileKind, TileKindKey,
+        deserialize::TileGroupsDeserialize,
+    },
 };
 
 static TILES: Dir = include_dir!("steamdromeda/resources/tiles");
+static GROUPS: &str = include_str!("../../../../resources/palette.toml");
 
 #[derive(Clone, Debug)]
 pub struct TilePalette {
@@ -33,6 +37,23 @@ impl Default for TilePalette {
             group_names: HashMap::default(),
         };
 
+        let groups = match toml::de::from_str::<TileGroupsDeserialize>(GROUPS) {
+            Ok(groups) => groups,
+            Err(error) => {
+                panic!("Error parsing palette:\n{error}");
+            }
+        };
+
+        for deserialized in groups.groups.unwrap_or_default() {
+            tile_palette.insert_group(Group {
+                name: deserialized.name,
+                sort: deserialized.sort,
+                occupants: Vec::new(),
+                height: 0.0,
+                position: 0.0,
+            });
+        }
+
         for entry in TILES.files() {
             if entry.path().extension() == Some(OsStr::new("toml")) {
                 match toml::de::from_str(
@@ -41,7 +62,7 @@ impl Default for TilePalette {
                         .expect("Contents of toml files should be valid utf8"),
                 ) {
                     Ok(tile) => {
-                        tile_palette.insert(tile);
+                        tile_palette.insert_tile_kind(tile);
                     }
                     Err(error) => {
                         panic!("Error parsing {:?}:\n{error}", entry.path());
@@ -54,26 +75,36 @@ impl Default for TilePalette {
             group.update_tile_positions(&tile_palette.kinds);
         }
 
+        let mut group_ordering = tile_palette.groups.keys().collect::<Vec<_>>();
+        group_ordering.sort_by_key(|&group| tile_palette.groups[group].sort);
+
+        let mut position = 0.0;
+
+        for group in group_ordering {
+            let group = &mut tile_palette.groups[group];
+            group.position = position;
+            position += group.height + TILE_SIZE_PIXELS;
+        }
+
         tile_palette
     }
 }
 
 impl TilePalette {
-    pub fn insert(&mut self, mut tile_kind: TileKind) -> TileKindKey {
+    pub fn insert_tile_kind(&mut self, mut tile_kind: TileKind) -> TileKindKey {
         let palette = if let Some(palette_placement) = &mut tile_kind.palette_placement {
             palette_placement.group_key =
                 if let Some(&group_key) = self.group_names.get(&palette_placement.group_name) {
                     group_key
                 } else {
-                    let group_key = self.groups.insert(Group {
+                    self.insert_group(Group {
                         name: palette_placement.group_name.clone(),
+                        sort: 0,
+
                         occupants: Vec::new(),
                         height: 0.0,
-                    });
-                    self.group_names
-                        .insert(palette_placement.group_name.clone(), group_key);
-
-                    group_key
+                        position: 0.0,
+                    })
                 };
 
             Some((palette_placement.group_key, palette_placement.sort))
@@ -105,6 +136,14 @@ impl TilePalette {
         key
     }
 
+    pub fn insert_group(&mut self, group: Group) -> GroupKey {
+        let name = group.name.clone();
+        let group_key = self.groups.insert(group);
+        self.group_names.insert(name, group_key);
+
+        group_key
+    }
+
     pub fn get_tile_shape(
         &self,
         key: TileKindKey,
@@ -127,8 +166,11 @@ impl TilePalette {
 #[derive(Clone, Debug)]
 pub struct Group {
     pub name: String,
+    pub sort: i32,
+
     pub occupants: Vec<(TileKindKey, GroupPlacement)>,
     pub height: Real,
+    pub position: Real,
 }
 
 new_key_type! {

@@ -17,6 +17,21 @@ use crate::physics::{
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct TileGroupsDeserialize {
+    #[serde(rename = "group")]
+    pub groups: Option<Vec<GroupDeserialize>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupDeserialize {
+    pub name: String,
+    #[serde(default)]
+    pub sort: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TileKindDeserialize {
     name: String,
     display: String,

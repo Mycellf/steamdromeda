@@ -1,0 +1,19 @@
+[[group]]
+name = "hulls"
+sort = 10
+
+[[group]]
+name = "fans"
+sort = 20
+
+[[group]]
+name = "tanks"
+sort = 30
+
+[[group]]
+name = "pipes"
+sort = 40
+
+[[group]]
+name = "kinetics"
+sort = 50
