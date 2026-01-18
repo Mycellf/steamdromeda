@@ -6,10 +6,10 @@ edition = "2024"
 [dependencies]
 include_dir = "0.7.4"
 macroquad = "=0.4.13"
-miscellaneous_grids = { path = "../miscellaneous_grids" }
+miscellaneous_grids = { version = "1.0.2" }
 nalgebra = { version = "0.34.1", features = ["convert-glam027"] }
 rapier2d-f64 = "0.32.0"
 serde = { version = "1.0.228", features = ["derive"] }
 slotmap = "1.1.1"
-small_slot_map = { path = "../small_slot_map" }
+small_slot_map = { version = "0.3.0" }
 toml = "0.9.11"
