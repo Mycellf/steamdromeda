@@ -187,9 +187,19 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         for i in 1..functions.len() {
             for j in 0..i {
                 if functions[i].matches(&functions[j]) {
-                    return Err(TileKindDeserializeError::DuplicateFunction(
-                        functions[j].clone(),
-                    ));
+                    let error = match (&functions[i], &functions[j]) {
+                        (
+                            TileFunctionKind::Heater { fuel: fuel_1, .. },
+                            TileFunctionKind::Heater { fuel: fuel_2, .. },
+                        ) => fuel_1 == fuel_2,
+                        _ => true,
+                    };
+
+                    if error {
+                        return Err(TileKindDeserializeError::DuplicateFunction(
+                            functions[j].clone(),
+                        ));
+                    }
                 }
             }
         }
