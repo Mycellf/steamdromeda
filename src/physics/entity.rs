@@ -281,10 +281,6 @@ impl Entity {
                         product_flow.fluid_amount += product_speed;
                     }
                     &TileFunctionKind::InfiniteFluidSource { fluid } => {
-                        if !macroquad::input::is_key_down(KeyCode::J) {
-                            continue;
-                        }
-
                         for flow_key in tile.fluids.into_iter().flatten() {
                             let flow = &mut self.tiles.flows[flow_key];
                             if flow.fluid_kind.is_none() {
