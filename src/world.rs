@@ -58,15 +58,39 @@ impl World {
             ("big_hull", point![0, 5], TileDirection::CounterClockwise),
             ("big_hull", point![0, 7], TileDirection::CounterClockwise),
             ("big_hull", point![0, 9], TileDirection::CounterClockwise),
-            ("big_hull", point![0, 11], TileDirection::CounterClockwise),
+            ("big_hull", point![0, 11], TileDirection::Default),
+            ("big_hull", point![2, 11], TileDirection::Default),
+            ("big_hull", point![4, 11], TileDirection::Default),
+            ("big_hull", point![6, 11], TileDirection::Default),
+            ("big_hull", point![8, 11], TileDirection::Default),
+            ("hull", point![10, 11], TileDirection::Default),
+            ("big_hull", point![9, 12], TileDirection::Default),
+            ("big_hull", point![7, 12], TileDirection::Default),
+            ("big_hull", point![5, 12], TileDirection::Default),
+            ("big_hull", point![3, 12], TileDirection::Default),
+            ("big_hull", point![1, 12], TileDirection::Default),
+            ("big_hull", point![-1, 12], TileDirection::Default),
+            ("big_hull", point![-1, 10], TileDirection::CounterClockwise),
+            ("big_hull", point![-1, 8], TileDirection::CounterClockwise),
+            ("big_hull", point![-1, 6], TileDirection::CounterClockwise),
+            ("big_hull", point![-1, 4], TileDirection::CounterClockwise),
+            ("big_hull", point![-1, 2], TileDirection::CounterClockwise),
+            ("big_hull", point![-1, 0], TileDirection::CounterClockwise),
+            ("big_hull", point![-1, -1], TileDirection::Default),
+            ("big_hull", point![1, -1], TileDirection::Default),
             ("big_hull", point![0, 0], TileDirection::Default),
             ("big_hull", point![2, 0], TileDirection::Default),
             ("hull", point![3, -1], TileDirection::Default),
             ("hull", point![8, -1], TileDirection::Default),
             ("big_hull", point![8, 0], TileDirection::Default),
-            ("big_hull", point![10, 0], TileDirection::Default),
-            ("big_hull", point![12, 0], TileDirection::Default),
-            ("big_hull", point![14, 0], TileDirection::Default),
+            ("hull", point![10, 0], TileDirection::Default),
+            ("big_hull", point![9, -1], TileDirection::Default),
+            ("big_hull", point![15, 0], TileDirection::Default),
+            ("big_hull", point![17, 0], TileDirection::Default),
+            ("hull", point![19, 0], TileDirection::Default),
+            ("hull", point![15, -1], TileDirection::Default),
+            ("big_hull", point![16, -1], TileDirection::Default),
+            ("big_hull", point![18, -1], TileDirection::Default),
         ] {
             let tile_kind_key = tile_palette.names[name];
             let tile_kind = &tile_palette.kinds[tile_kind_key];
@@ -92,6 +116,7 @@ impl World {
                 EntityKind::Fixed,
                 point![0.0, 0.0],
                 platform,
+                false,
             )
         });
 
@@ -191,6 +216,77 @@ impl World {
                 EntityKind::Fixed,
                 point![36.0, -6.0],
                 fluid_supply,
+                false,
+            )
+        });
+
+        let mut heat_supply = EntityTiles::default();
+
+        for (name, position, direction, material) in [
+            (
+                "piston_rod_attachment",
+                point![-1, 0],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "big_hull",
+                point![0, 0],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "infinite_fuel_source",
+                point![2, 0],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "heater",
+                point![0, 1],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "corner_pipe",
+                point![2, 1],
+                TileDirection::Flipped,
+                TileMaterial::Brass,
+            ),
+            (
+                "piston_rod_attachment",
+                point![3, 0],
+                TileDirection::Flipped,
+                TileMaterial::Brass,
+            ),
+        ] {
+            let tile_kind_key = tile_palette.names[name];
+            let tile_kind = &tile_palette.kinds[tile_kind_key];
+
+            let mut tile_data = EntityTileData::new(material);
+            tile_data.temperature = TEMPERATURE_DECAY_TARGET;
+
+            heat_supply
+                .inner
+                .insert_tile(
+                    position,
+                    tile_data,
+                    tile_kind.get_tile_shape(tile_kind_key, direction),
+                )
+                .unwrap();
+        }
+
+        heat_supply.update_flows(&tile_palette);
+
+        physics.entities.insert_with_key(|key| {
+            Entity::new(
+                key,
+                &mut physics.rapier,
+                &tile_palette,
+                EntityKind::Fixed,
+                point![92.0, -6.0],
+                heat_supply,
+                false,
             )
         });
 

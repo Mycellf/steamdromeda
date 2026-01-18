@@ -481,6 +481,7 @@ impl Editor {
                     EntityKind::Dynamic,
                     self.origin,
                     entity_tiles.clone(),
+                    true,
                 )
             });
         }

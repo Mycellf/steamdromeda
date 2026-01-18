@@ -62,6 +62,8 @@ pub struct Entity {
     /// Units = kilograms
     pub mass: Real,
     pub connected_mass: Real,
+
+    pub controllable: bool,
 }
 
 new_key_type! {
@@ -119,6 +121,7 @@ impl Entity {
         kind: EntityKind,
         position: Point2<Real>,
         entity_tiles: EntityTiles,
+        controllable: bool,
     ) -> Self {
         let rigid_body = rapier.rigid_bodies.insert(
             match kind {
@@ -148,6 +151,8 @@ impl Entity {
 
             mass,
             connected_mass: 0.0,
+
+            controllable,
         };
 
         new_entity.update_colliders(rapier, tiles);
@@ -207,12 +212,14 @@ impl Entity {
 
                         let direction = function_direction.rotate_by(*tile_direction);
 
-                        if macroquad::input::is_key_down(match direction {
-                            TileDirection::Default => KeyCode::D,
-                            TileDirection::CounterClockwise => KeyCode::W,
-                            TileDirection::Flipped => KeyCode::A,
-                            TileDirection::Clockwise => KeyCode::S,
-                        }) {
+                        if !self.controllable
+                            || macroquad::input::is_key_down(match direction {
+                                TileDirection::Default => KeyCode::D,
+                                TileDirection::CounterClockwise => KeyCode::W,
+                                TileDirection::Flipped => KeyCode::A,
+                                TileDirection::Clockwise => KeyCode::S,
+                            })
+                        {
                             let force = direction.offset::<Real>() * *force * PIXELS_PER_METER;
 
                             rigid_body.add_force(force.into(), true);
@@ -239,7 +246,7 @@ impl Entity {
                             continue;
                         }
 
-                        if macroquad::input::is_key_down(KeyCode::E) {
+                        if !self.controllable || macroquad::input::is_key_down(KeyCode::E) {
                             active = true;
                             tile.temperature = tile.temperature.saturating_add(*heat_speed);
                             flow.fluid_amount -= *burn_speed;
