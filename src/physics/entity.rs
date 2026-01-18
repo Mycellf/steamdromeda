@@ -44,6 +44,9 @@ pub const TEMPERATURE_DECAY_DENOMINATOR: u16 = 32 * TEMPERATURE_UNITS_PER_KELVIN
 pub const TEMPERATURE_DECAY_TARGET: u16 =
     (22315 * TEMPERATURE_UNITS_PER_KELVIN as u32 / 100) as u16;
 
+pub const MINIMUM_OPERATING_TEMPERATURE: u16 =
+    (24815 * TEMPERATURE_UNITS_PER_KELVIN as u32 / 100) as u16;
+
 #[derive(Debug)]
 pub struct Entity {
     pub display_position: Point2<Real>,
@@ -195,7 +198,10 @@ impl Entity {
                         };
                         let flow = &mut self.tiles.flows[flow_key];
 
-                        if flow.fluid_amount < *burn_speed || flow.fluid_kind != Some(*fuel) {
+                        if flow.fluid_amount < *burn_speed
+                            || flow.fluid_kind != Some(*fuel)
+                            || tile.temperature < MINIMUM_OPERATING_TEMPERATURE
+                        {
                             continue;
                         }
 

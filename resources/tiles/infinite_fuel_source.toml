@@ -2,6 +2,7 @@ name = "infinite_fuel_source"
 display = "Infinite Fuel Source"
 shape = "Rect1x1"
 
+texture.rotate = false
 texture.origin = [176, 0]
 
 materials = ["Copper", "Brass", "Electrum"]

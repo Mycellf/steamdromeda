@@ -2,6 +2,7 @@ name = "infinite_water_source"
 display = "Infinite Water Source"
 shape = "Rect1x1"
 
+texture.rotate = false
 texture.origin = [176, 0]
 
 materials = ["Copper", "Brass", "Electrum"]

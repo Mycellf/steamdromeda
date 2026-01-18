@@ -13,7 +13,10 @@ use crate::{
     editor::Editor,
     physics::{
         Physics, Real, TILE_SIZE_PIXELS,
-        entity::{Entity, EntityKey, EntityKind, tile::palette::TilePalette},
+        entity::{
+            Entity, EntityKey, EntityKind, EntityTiles, TEMPERATURE_DECAY_TARGET,
+            tile::{EntityTileData, TileDirection, TileMaterial, palette::TilePalette},
+        },
     },
 };
 
@@ -43,14 +46,158 @@ pub struct World {
 
 impl World {
     pub fn new() -> Self {
-        let physics = Physics::new();
+        let mut physics = Physics::new();
 
         let tile_palette = TilePalette::default();
+
+        let mut platform = EntityTiles::default();
+
+        for (name, position, direction) in [
+            ("big_hull", point![0, 1], TileDirection::CounterClockwise),
+            ("big_hull", point![0, 3], TileDirection::CounterClockwise),
+            ("big_hull", point![0, 5], TileDirection::CounterClockwise),
+            ("big_hull", point![0, 7], TileDirection::CounterClockwise),
+            ("big_hull", point![0, 9], TileDirection::CounterClockwise),
+            ("big_hull", point![0, 11], TileDirection::CounterClockwise),
+            ("big_hull", point![0, 0], TileDirection::Default),
+            ("big_hull", point![2, 0], TileDirection::Default),
+            ("hull", point![3, -1], TileDirection::Default),
+            ("hull", point![8, -1], TileDirection::Default),
+            ("big_hull", point![8, 0], TileDirection::Default),
+            ("big_hull", point![10, 0], TileDirection::Default),
+            ("big_hull", point![12, 0], TileDirection::Default),
+            ("big_hull", point![14, 0], TileDirection::Default),
+        ] {
+            let tile_kind_key = tile_palette.names[name];
+            let tile_kind = &tile_palette.kinds[tile_kind_key];
+
+            let mut tile_data = EntityTileData::new(TileMaterial::Copper);
+            tile_data.temperature = TEMPERATURE_DECAY_TARGET;
+
+            platform
+                .inner
+                .insert_tile(
+                    position,
+                    tile_data,
+                    tile_kind.get_tile_shape(tile_kind_key, direction),
+                )
+                .unwrap();
+        }
+
+        physics.entities.insert_with_key(|key| {
+            Entity::new(
+                key,
+                &mut physics.rapier,
+                &tile_palette,
+                EntityKind::Fixed,
+                point![0.0, 0.0],
+                platform,
+            )
+        });
+
+        let mut fluid_supply = EntityTiles::default();
+
+        for (name, position, direction, material) in [
+            (
+                "piston_rod_attachment",
+                point![-1, 0],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "hull",
+                point![0, -1],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "infinite_steam_source",
+                point![1, -1],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "hull",
+                point![2, -1],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "infinite_water_source",
+                point![0, 0],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "straight_pipe",
+                point![1, 0],
+                TileDirection::CounterClockwise,
+                TileMaterial::Brass,
+            ),
+            (
+                "infinite_fuel_source",
+                point![2, 0],
+                TileDirection::Default,
+                TileMaterial::Brass,
+            ),
+            (
+                "pipe_connector",
+                point![0, 1],
+                TileDirection::CounterClockwise,
+                TileMaterial::Brass,
+            ),
+            (
+                "pipe_connector",
+                point![1, 1],
+                TileDirection::CounterClockwise,
+                TileMaterial::Brass,
+            ),
+            (
+                "pipe_connector",
+                point![2, 1],
+                TileDirection::CounterClockwise,
+                TileMaterial::Brass,
+            ),
+            (
+                "piston_rod_attachment",
+                point![3, 0],
+                TileDirection::Flipped,
+                TileMaterial::Brass,
+            ),
+        ] {
+            let tile_kind_key = tile_palette.names[name];
+            let tile_kind = &tile_palette.kinds[tile_kind_key];
+
+            let mut tile_data = EntityTileData::new(material);
+            tile_data.temperature = TEMPERATURE_DECAY_TARGET;
+
+            fluid_supply
+                .inner
+                .insert_tile(
+                    position,
+                    tile_data,
+                    tile_kind.get_tile_shape(tile_kind_key, direction),
+                )
+                .unwrap();
+        }
+
+        fluid_supply.update_flows(&tile_palette);
+
+        physics.entities.insert_with_key(|key| {
+            Entity::new(
+                key,
+                &mut physics.rapier,
+                &tile_palette,
+                EntityKind::Fixed,
+                point![36.0, -6.0],
+                fluid_supply,
+            )
+        });
 
         let tile_atlas = Texture2D::from_file_with_format(TILE_ATLAS, None);
         tile_atlas.set_filter(FilterMode::Nearest);
 
-        let editor = Editor::new(&tile_palette, point![0.0, 0.0], vector![9, 9]);
+        let editor = Editor::new(&tile_palette, point![12.0, 12.0], vector![9, 9]);
 
         Self {
             camera: Camera::default(),
@@ -97,25 +244,24 @@ impl World {
             self.editor.step(&self.tile_palette);
 
             self.camera.target = self.editor.camera_center();
-        } else {
-            if !self.paused {
-                self.physics.step(&self.tile_palette, self.follow_target);
+        }
 
-                if self.follow
-                    && let Some(target) = self.follow_target
-                {
-                    let target_entity = &self.physics.entities[target];
-                    self.camera.target =
-                        target_entity.corrected_display_position.map(|x| x.round())
-                            + target_entity
-                                .local_bounding_box()
-                                .center()
-                                .coords
-                                .map(|x| x.floor());
-                } else {
-                    self.camera.target +=
-                        self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
-                }
+        if !self.paused {
+            self.physics.step(&self.tile_palette, self.follow_target);
+
+            if self.follow
+                && let Some(target) = self.follow_target
+            {
+                let target_entity = &self.physics.entities[target];
+                self.camera.target = target_entity.corrected_display_position.map(|x| x.round())
+                    + target_entity
+                        .local_bounding_box()
+                        .center()
+                        .coords
+                        .map(|x| x.floor());
+            } else {
+                self.camera.target +=
+                    self.camera_input.map(|x| x as Real) * 16.0 * TILE_SIZE_PIXELS * UPDATE_DT;
             }
         }
     }
@@ -235,12 +381,14 @@ impl World {
     }
 
     pub fn mouse_down(&mut self, input: MouseButton, position: Point2<f64>) {
-        self.editor.mouse_down(
-            &self.tile_palette,
-            input,
-            !macroquad::input::is_mouse_button_down(input),
-            position,
-        );
+        if !self.paused {
+            self.editor.mouse_down(
+                &self.tile_palette,
+                input,
+                !macroquad::input::is_mouse_button_down(input),
+                position,
+            );
+        }
     }
 
     pub fn mouse_up(&mut self, input: MouseButton, position: Point2<f64>) {

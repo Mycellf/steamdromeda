@@ -2,6 +2,7 @@ name = "infinite_steam_source"
 display = "Infinite Steam Source"
 shape = "Rect1x1"
 
+texture.rotate = false
 texture.origin = [176, 0]
 
 materials = ["Copper", "Brass", "Electrum"]

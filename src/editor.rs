@@ -32,7 +32,7 @@ use crate::{
     tooltip::{self, TooltipLine},
 };
 
-pub const PALETTE_DISTANCE: Real = TILE_SIZE_PIXELS * 2.0 + 2.0;
+pub const PALETTE_DISTANCE: Real = TILE_SIZE_PIXELS * 2.0 - 2.0;
 
 #[derive(Debug)]
 pub struct Editor {
