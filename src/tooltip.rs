@@ -24,6 +24,7 @@ pub fn draw_tooltip(
     origin: Point2<Real>,
     lines: &[TooltipLine],
     screen_bounds: Option<BoundingBox>,
+    scale: f64,
 ) {
     let mut origin = origin.map(|x| x.round());
 
@@ -35,8 +36,8 @@ pub fn draw_tooltip(
         return;
     };
 
-    let inner_size = vector![width as Real, lines.len() as Real * 8.0];
-    let size = inner_size + vector![1.0, 2.0];
+    let inner_size = vector![width as Real, lines.len() as Real * 8.0] * scale;
+    let size = inner_size + vector![1.0, 2.0] * scale;
 
     if let Some(screen_bounds) = screen_bounds {
         let bounds = BoundingBox::new(origin - vector![0.0, size.y], size);
@@ -58,10 +59,10 @@ pub fn draw_tooltip(
         Color::new(0.0, 0.0, 0.0, 1.0),
     );
 
-    let inner_origin = origin + vector![1.0, -7.0];
+    let inner_origin = origin + vector![1.0, -7.0] * scale;
 
     for (i, line) in lines.iter().enumerate() {
-        let position = inner_origin - vector![0.0, i as Real * 8.0];
+        let position = inner_origin - vector![0.0, i as Real * 8.0] * scale;
 
         macroquad::text::draw_text_ex(
             &line.text,
@@ -70,7 +71,7 @@ pub fn draw_tooltip(
             TextParams {
                 font: Some(&RENDERED_FONT),
                 font_size: 8,
-                font_scale: -1.0,
+                font_scale: -scale as f32,
                 font_scale_aspect: -1.0,
                 rotation: 0.0,
                 color: line.color,
