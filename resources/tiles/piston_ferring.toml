@@ -1,5 +1,5 @@
 name = "piston_ferring"
-display = "Piston Ferring"
+display = "Piston"
 shape = "Rect1x1"
 
 palette.expand_size.left = 2

@@ -18,16 +18,18 @@ use crate::{
     UPDATE_DT,
     physics::{
         Real, TILE_SIZE_PIXELS,
+        bounding_box::BoundingBox,
         entity::{
             Entity, EntityConnection, EntityKey, EntityKind, EntityTiles,
             tile::{
                 EntityTileData, EntityTileShape, TileConnection, TileDirection, TileFunctionKind,
-                TileMaterial,
+                TileKindKey, TileMaterial,
                 palette::{MAX_PALETTE_WIDTH, TilePalette},
             },
         },
         rapier_info::RapierInfo,
     },
+    tooltip,
 };
 
 pub const PALETTE_DISTANCE: Real = TILE_SIZE_PIXELS * 2.0 + 2.0;
@@ -44,6 +46,8 @@ pub struct Editor {
     pub entities: SlotMap<EntityKey, EntityTiles>,
 
     pub connected: SecondaryMap<EntityKey, ()>,
+
+    pub selected_palette_tile: Option<(Point2<Real>, TileKindKey)>,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -176,6 +180,8 @@ impl Editor {
             entities: SlotMap::default(),
 
             connected: SecondaryMap::default(),
+
+            selected_palette_tile: None,
         };
         new.add_core(tiles);
 
@@ -214,6 +220,24 @@ impl Editor {
                 unreachable!("cursor should be Grabbing");
             };
             cursor.target_connections = target_connections;
+        }
+
+        self.selected_palette_tile = None;
+
+        if matches!(self.cursor, Cursor::Empty) && self.mouse_position.x <= -PALETTE_DISTANCE {
+            'outer: for (position, tile_kind_key, tile_kind) in
+                tiles.iter_tile_palette(self.local_palette_origin(tiles))
+            {
+                let mouse_position = self.mouse_position - position.coords;
+                let mouse_index = (mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
+
+                for (_, entity) in &tile_kind.constructor {
+                    if entity.inner.offset_of(mouse_index).is_some() {
+                        self.selected_palette_tile = Some((position, tile_kind_key));
+                        break 'outer;
+                    }
+                }
+            }
         }
 
         // TODO: Extract some of this to its own function
@@ -1327,24 +1351,14 @@ impl Editor {
                 }
             }
             MouseButton::Left if !tapped => {
-                if self.mouse_position.x <= -PALETTE_DISTANCE {
-                    for (position, _, tile_kind) in
-                        tiles.iter_tile_palette(self.local_palette_origin(tiles))
-                    {
-                        let mouse_position = self.mouse_position - position.coords;
-                        let mouse_index =
-                            (mouse_position / TILE_SIZE_PIXELS).map(|x| x.floor() as isize);
+                if let Some((position, tile_kind_key)) = self.selected_palette_tile {
+                    let tile_kind = &tiles.kinds[tile_kind_key];
 
-                        for (_, entity) in &tile_kind.constructor {
-                            if entity.inner.offset_of(mouse_index).is_some() {
-                                self.cursor = Cursor::Grabbing(GrabbingCursor::from_entities(
-                                    tile_kind.constructor.clone(),
-                                    -mouse_position.coords,
-                                ));
-                                return;
-                            }
-                        }
-                    }
+                    self.cursor = Cursor::Grabbing(GrabbingCursor::from_entities(
+                        tile_kind.constructor.clone(),
+                        position - self.mouse_position,
+                    ));
+                    return;
                 }
 
                 let copy = macroquad::input::is_key_down(KeyCode::LeftAlt)
@@ -1696,6 +1710,7 @@ impl Editor {
         tile_atlas: &Texture2D,
         fluid_material: &Material,
         debug: bool,
+        screen_bounds: Option<BoundingBox>,
     ) {
         tiles.draw(tile_atlas, self.world_palette_origin(tiles), debug);
 
@@ -1818,6 +1833,17 @@ impl Editor {
                     .entities
                     .iter()
                     .map(|(key, entity)| (cursor_position + self.origin.coords, key, entity)),
+            );
+        }
+
+        if let Some((_, tile_kind_key)) = self.selected_palette_tile {
+            let tile_kind = &tiles.kinds[tile_kind_key];
+
+            tooltip::draw_tooltip(
+                self.mouse_position + self.origin.coords,
+                &tile_kind.tooltip,
+                screen_bounds,
+                1.0,
             );
         }
     }

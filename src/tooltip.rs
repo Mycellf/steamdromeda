@@ -26,7 +26,9 @@ pub fn draw_tooltip(
     screen_bounds: Option<BoundingBox>,
     scale: f64,
 ) {
-    let mut origin = origin.map(|x| x.round());
+    const OFFSET: Real = 2.0;
+
+    let mut origin = origin.map(|x| x.round()) + vector![OFFSET, -OFFSET] * scale;
 
     let Some(TextDimensions { width, .. }) = lines
         .iter()
@@ -36,18 +38,18 @@ pub fn draw_tooltip(
         return;
     };
 
-    let inner_size = vector![width as Real, lines.len() as Real * 8.0] * scale;
+    let inner_size = vector![width as Real, lines.len() as Real * 8.0 - 3.0] * scale;
     let size = inner_size + vector![1.0, 2.0] * scale;
 
     if let Some(screen_bounds) = screen_bounds {
         let bounds = BoundingBox::new(origin - vector![0.0, size.y], size);
 
         if bounds.min.y < screen_bounds.min.y + 1.0 {
-            origin.y += size.y;
+            origin.y += size.y + OFFSET * scale;
         }
 
         if bounds.max.x > screen_bounds.max.x - 1.0 {
-            origin.x -= size.x;
+            origin.x -= size.x + OFFSET * scale;
         }
     }
 
@@ -59,7 +61,7 @@ pub fn draw_tooltip(
         Color::new(0.0, 0.0, 0.0, 1.0),
     );
 
-    let inner_origin = origin + vector![1.0, -7.0] * scale;
+    let inner_origin = origin + vector![1.0, -6.0] * scale;
 
     for (i, line) in lines.iter().enumerate() {
         let position = inner_origin - vector![0.0, i as Real * 8.0] * scale;

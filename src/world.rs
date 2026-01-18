@@ -146,6 +146,7 @@ impl World {
                 &self.tile_atlas,
                 &self.fluid_material,
                 self.debug,
+                Some(self.camera.screen_bounds()),
             );
         }
 

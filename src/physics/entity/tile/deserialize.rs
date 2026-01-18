@@ -1,18 +1,22 @@
 use std::fmt::Display;
 
+use macroquad::color::Color;
 use miscellaneous_grids::{TileIndex, tile_grid::Empty, tile_rect::TileRect};
 use nalgebra::{Point2, Vector2, point, vector};
 use rapier2d_f64::prelude::Cuboid;
 use serde::Deserialize;
 use slotmap::{Key, SlotMap};
 
-use crate::physics::{
-    COLLIDER_PADDING, Real,
-    entity::tile::{
-        GroupKey, TileConnection, TileConnectionSet, TileDirectionSet, TileElement,
-        TileElementKind, TileFunctionKind, TileKind, TileMaterial, TileMaterialSet, TileShapeKind,
-        palette::PalettePlacement,
+use crate::{
+    physics::{
+        COLLIDER_PADDING, Real,
+        entity::tile::{
+            GroupKey, TileConnection, TileConnectionSet, TileDirectionSet, TileElement,
+            TileElementKind, TileFunctionKind, TileKind, TileMaterial, TileMaterialSet,
+            TileShapeKind, palette::PalettePlacement,
+        },
     },
+    tooltip::TooltipLine,
 };
 
 #[derive(Deserialize)]
@@ -145,6 +149,11 @@ impl TryFrom<TileKindDeserialize> for TileKind {
     type Error = TileKindDeserializeError;
 
     fn try_from(deserialized: TileKindDeserialize) -> Result<Self, Self::Error> {
+        let tooltip = vec![TooltipLine {
+            color: Color::new(1.0, 1.0, 1.0, 1.0),
+            text: deserialized.display.clone(),
+        }];
+
         let palette_placement = deserialized.palette.map(|placement| {
             let bounds = TileRect {
                 origin: -point![
@@ -295,6 +304,7 @@ impl TryFrom<TileKindDeserialize> for TileKind {
         Ok(TileKind {
             name: deserialized.name,
             display: deserialized.display,
+            tooltip,
 
             palette_placement,
 

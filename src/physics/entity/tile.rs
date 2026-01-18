@@ -23,14 +23,17 @@ use serde::Deserialize;
 use slotmap::SlotMap;
 use small_slot_map::{ReuseEmptySlots, SmallSlotMap, new_small_key_type};
 
-use crate::physics::{
-    Real, TILE_SIZE_PIXELS,
-    bounding_box::BoundingBox,
-    entity::{
-        EntityConnection, EntityConnectionKey, EntityKey, EntityTiles, Flow, FlowKey, FluidKind,
-        TEMPERATURE_UNITS_PER_KELVIN,
-        tile::palette::{GroupKey, PalettePlacement, TilePalette},
+use crate::{
+    physics::{
+        Real, TILE_SIZE_PIXELS,
+        bounding_box::BoundingBox,
+        entity::{
+            EntityConnection, EntityConnectionKey, EntityKey, EntityTiles, Flow, FlowKey,
+            FluidKind, TEMPERATURE_UNITS_PER_KELVIN,
+            tile::palette::{GroupKey, PalettePlacement, TilePalette},
+        },
     },
+    tooltip::TooltipLine,
 };
 
 #[derive(Clone, Debug, Deserialize)]
@@ -38,6 +41,7 @@ use crate::physics::{
 pub struct TileKind {
     pub name: String,
     pub display: String,
+    pub tooltip: Vec<TooltipLine>,
 
     pub palette_placement: Option<PalettePlacement>,
 
