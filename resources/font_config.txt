@@ -1,0 +1,13 @@
+# For use with https://yal.cc/tools/pixel-font/
+
+hide \s
+default_char ∎
+right q -1
+left j -1
+kern q j 2
+kern q p 1
+kern r s -1
+kern r J -1
+kern s J -1
+kern F j -1
+kern f j -1

@@ -1,0 +1,86 @@
+use std::sync::LazyLock;
+
+use macroquad::{
+    color::Color,
+    text::{Font, TextDimensions, TextParams},
+};
+use nalgebra::{Point2, vector};
+
+use crate::physics::{Real, bounding_box::BoundingBox};
+
+pub const FONT: &[u8] = include_bytes!("../resources/font.ttf");
+pub const LINE_SPACING: Real = 8.0;
+
+pub static RENDERED_FONT: LazyLock<Font> = LazyLock::new(|| {
+    let font =
+        macroquad::text::load_ttf_font_from_bytes(FONT).expect("included font should be valid");
+
+    font.populate_font_cache(&Font::ascii_character_list(), 8);
+
+    font
+});
+
+pub fn draw_tooltip(
+    origin: Point2<Real>,
+    lines: &[TooltipLine],
+    screen_bounds: Option<BoundingBox>,
+) {
+    let mut origin = origin.map(|x| x.round());
+
+    let Some(TextDimensions { width, .. }) = lines
+        .iter()
+        .map(|line| macroquad::text::measure_text(&line.text, Some(&RENDERED_FONT), 8, 1.0))
+        .max_by(|a, b| a.width.total_cmp(&b.width))
+    else {
+        return;
+    };
+
+    let inner_size = vector![width as Real, lines.len() as Real * 8.0];
+    let size = inner_size + vector![1.0, 2.0];
+
+    if let Some(screen_bounds) = screen_bounds {
+        let bounds = BoundingBox::new(origin - vector![0.0, size.y], size);
+
+        if bounds.min.y < screen_bounds.min.y + 1.0 {
+            origin.y += size.y;
+        }
+
+        if bounds.max.x > screen_bounds.max.x - 1.0 {
+            origin.x -= size.x;
+        }
+    }
+
+    macroquad::shapes::draw_rectangle(
+        origin.x as f32,
+        (origin.y - size.y) as f32,
+        size.x as f32,
+        size.y as f32,
+        Color::new(0.0, 0.0, 0.0, 1.0),
+    );
+
+    let inner_origin = origin + vector![1.0, -7.0];
+
+    for (i, line) in lines.iter().enumerate() {
+        let position = inner_origin - vector![0.0, i as Real * 8.0];
+
+        macroquad::text::draw_text_ex(
+            &line.text,
+            position.x as f32,
+            position.y as f32,
+            TextParams {
+                font: Some(&RENDERED_FONT),
+                font_size: 8,
+                font_scale: -1.0,
+                font_scale_aspect: -1.0,
+                rotation: 0.0,
+                color: line.color,
+            },
+        );
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TooltipLine {
+    pub color: Color,
+    pub text: String,
+}

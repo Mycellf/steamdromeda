@@ -1,7 +1,7 @@
 use macroquad::{camera::Camera2D, color::Color, math::Rect, texture::FilterMode};
 use nalgebra::{Point2, Vector2, point, vector};
 
-use crate::physics::Real;
+use crate::physics::{Real, bounding_box::BoundingBox};
 
 #[derive(Debug)]
 pub struct Camera {
@@ -115,7 +115,7 @@ impl Camera {
         let mut rectangle = crate::rectangle_of_centered_camera(
             vector![
                 macroquad::window::screen_width(),
-                macroquad::window::screen_height()
+                macroquad::window::screen_height(),
             ],
             point![0.0, 0.0],
             self.screen_height as f32,
@@ -143,6 +143,28 @@ impl Camera {
         let corner = self.target - self.screen_size_pixels() / 2.0;
 
         corner.map(|x| x.rem_euclid(1.0)).coords
+    }
+
+    pub fn screen_bounds(&self) -> BoundingBox {
+        let half_extents = vector![
+            macroquad::window::screen_width() as Real / macroquad::window::screen_height() as Real,
+            1.0,
+        ] * self.screen_height
+            / 2.0;
+
+        BoundingBox {
+            min: self.target - half_extents,
+            max: self.target + half_extents,
+        }
+    }
+
+    pub fn screen_bounds_exclusive(&self) -> BoundingBox {
+        let bounds = self.screen_bounds();
+
+        BoundingBox {
+            min: bounds.min.map(|x| x.ceil()),
+            max: bounds.max.map(|x| x.floor()),
+        }
     }
 }
 

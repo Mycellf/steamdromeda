@@ -2,6 +2,7 @@ pub(crate) mod camera;
 pub(crate) mod editor;
 pub(crate) mod physics;
 pub(crate) mod world;
+pub(crate) mod tooltip;
 
 use macroquad::{
     input::{KeyCode, MouseButton},
