@@ -1,6 +1,12 @@
 pub mod tile;
 
-use macroquad::{color::Color, input::KeyCode, prelude::Material, texture::Texture2D};
+use macroquad::{
+    color::Color,
+    input::KeyCode,
+    math::Rect,
+    prelude::Material,
+    texture::{DrawTextureParams, Texture2D},
+};
 use miscellaneous_grids::{
     TileIndex,
     multi_tile_grid::{IndexedTile, IndexedTileMut, MultiTileGrid, TileShape},
@@ -290,6 +296,7 @@ impl Entity {
                             }
                         }
                     }
+                    TileFunctionKind::PipeConnector { .. } => (),
                 }
             }
 
@@ -352,7 +359,8 @@ impl Entity {
 
                         tile.set_animation_state(*data_start, kind.num_animation_bits(), state);
                     }
-                    TileElementKind::Pins { .. } => {}
+                    TileElementKind::Pins { .. } => (),
+                    TileElementKind::Plunger { .. } => (),
                 }
             }
         }
@@ -622,7 +630,7 @@ impl EntityTiles {
         for IndexedTile {
             tile: tile_data,
             shape:
-                shape_data @ EntityTileShape {
+                shape_data @ &EntityTileShape {
                     tile_kind: kind,
                     shape_kind: shape,
                     direction: tile_direction,
@@ -633,7 +641,7 @@ impl EntityTiles {
         {
             let tile_position = position + origin.coords.map(|x| x as Real) * TILE_SIZE_PIXELS;
 
-            let Some(tile_kind) = tiles.kinds.get(*kind) else {
+            let Some(tile_kind) = tiles.kinds.get(kind) else {
                 if layer != 1 {
                     continue;
                 };
@@ -707,7 +715,7 @@ impl EntityTiles {
                         direction: element_direction,
                         drag: _,
                     } => {
-                        if layer != 2 && layer != 4 {
+                        if layer != 2 {
                             continue;
                         }
 
@@ -723,7 +731,7 @@ impl EntityTiles {
 
                         let radius = (progress + 1) as Real;
 
-                        let direction = element_direction.rotate_by(*tile_direction);
+                        let direction = element_direction.rotate_by(tile_direction);
                         let bounds = BoundingBox {
                             min: point![position.x, position.y - radius],
                             max: point![position.x + 1.0, position.y + radius],
@@ -742,7 +750,7 @@ impl EntityTiles {
                         );
                     }
                     TileElementKind::Pins { protrusion } => {
-                        if layer != 0 && layer != 4 {
+                        if layer != 0 {
                             continue;
                         }
 
@@ -770,6 +778,60 @@ impl EntityTiles {
                                 mul_colors(kind.color(), color),
                             );
                         }
+                    }
+                    TileElementKind::Plunger => {
+                        if layer != 2 {
+                            continue;
+                        }
+
+                        let connected = tile_data
+                            .get_animation_state(*data_start, kind.num_animation_bits())
+                            != 0;
+
+                        let mut position = *position;
+
+                        if !connected {
+                            position += tile_direction.offset();
+                        }
+
+                        let size = shape.pixel_size();
+
+                        let texture_size = tile_direction.inverse().rotate_bounds(size);
+
+                        let texture_origin = tile_kind.textures[tile_direction]
+                            .unwrap_or_else(|| tile_kind.textures[TileDirection::Default].unwrap())
+                            + vector![size.x, 0.0];
+
+                        let corner = position
+                            + tile_position.coords
+                            + tile_direction
+                                .rotate_point_into_bounds(size, point![0.0, 0.0])
+                                .coords;
+
+                        let mut texture_origin = texture_origin;
+                        texture_origin.y += texture_size.y
+                            * tile_kind.materials[tile_data.material].unwrap_or_default() as Real;
+
+                        let bounds = Rect {
+                            x: texture_origin.x as f32,
+                            y: texture_origin.y as f32,
+                            w: texture_size.x as f32,
+                            h: texture_size.y as f32,
+                        };
+
+                        macroquad::texture::draw_texture_ex(
+                            tile_atlas,
+                            corner.x as f32,
+                            corner.y as f32,
+                            mul_colors(kind.color(), color),
+                            DrawTextureParams {
+                                source: Some(bounds),
+                                rotation: tile_direction.angle() as f32,
+                                pivot: Some(corner.map(|x| x as f32).into()),
+                                flip_y: true,
+                                ..Default::default()
+                            },
+                        );
                     }
                 }
             }

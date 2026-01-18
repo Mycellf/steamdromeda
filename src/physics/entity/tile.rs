@@ -317,6 +317,7 @@ pub enum TileElementKind {
     Pins {
         protrusion: u8,
     },
+    Plunger,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -354,6 +355,9 @@ pub enum TileFunctionKind {
     InfiniteFluidSource {
         fluid: FluidKind,
     },
+    PipeConnector {
+        target_collider: u16,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -387,6 +391,7 @@ impl TileElementKind {
                 bits_to_represent(self.num_animation_states() as u64)
             }
             TileElementKind::Pins { .. } => 0,
+            TileElementKind::Plunger => 1,
         }
     }
 
@@ -396,6 +401,7 @@ impl TileElementKind {
                 *radius as u32 * Self::FAN_MOTION_SUBSTEPS * 2
             }
             TileElementKind::Pins { .. } => 1,
+            TileElementKind::Plunger => 2,
         }
     }
 
@@ -403,6 +409,7 @@ impl TileElementKind {
         match self {
             TileElementKind::FanBlade { .. } => Color::from_hex(0x2c333c),
             TileElementKind::Pins { .. } => Color::from_hex(0xffc85c),
+            TileElementKind::Plunger => Color::new(1.0, 1.0, 1.0, 1.0),
         }
     }
 }

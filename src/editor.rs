@@ -524,6 +524,7 @@ impl Editor {
             (point![5, 7], "infinite_steam_source"),
             (point![6, 7], "infinite_water_source"),
             (point![7, 7], "infinite_fuel_source"),
+            (point![8, 7], "pipe_connector"),
         ] {
             palette_entity
                 .inner

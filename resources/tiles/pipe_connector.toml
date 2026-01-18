@@ -1,0 +1,32 @@
+name = "pipe_connector"
+display = "Pipe Connector"
+shape = "Rect1x1"
+
+palette.group = "pipes"
+palette.sort = 60
+
+texture.origin = [184, 0]
+
+materials = ["Copper", "Brass", "Electrum", "Steel"]
+mass = 0.5
+
+fluid_capacity = 1000
+
+[[function]]
+kind.PipeConnector = { target_collider = 0 }
+
+[[element]]
+position = [0, 0]
+kind.Plunger = {}
+
+[[collider]]
+min = [7, 2]
+size = [1, 4]
+
+[[collider]]
+min = [0, 2]
+size = [7, 4]
+
+[[connections]]
+tile = [0, 0]
+left = "Fluid"
