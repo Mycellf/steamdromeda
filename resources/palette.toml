@@ -1,3 +1,5 @@
+texture.background.origin = [0, 128]
+
 [[group]]
 name = "hulls"
 sort = 10

@@ -18,8 +18,22 @@ use crate::physics::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TileGroupsDeserialize {
+    pub texture: TileGroupsTextureDeserialize,
+
     #[serde(rename = "group")]
     pub groups: Option<Vec<GroupDeserialize>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TileGroupsTextureDeserialize {
+    pub background: TileGroupsBackgroundDeserialize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TileGroupsBackgroundDeserialize {
+    pub origin: [usize; 2],
 }
 
 #[derive(Deserialize)]

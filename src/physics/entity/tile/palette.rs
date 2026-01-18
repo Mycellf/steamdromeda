@@ -1,7 +1,11 @@
 use std::ffi::OsStr;
 
 use include_dir::{Dir, include_dir};
-use macroquad::{color::Color, texture::Texture2D};
+use macroquad::{
+    color::Color,
+    math::Rect,
+    texture::{DrawTextureParams, Texture2D},
+};
 use miscellaneous_grids::tile_rect::TileRect;
 use nalgebra::{Point2, point, vector};
 use rapier2d_f64::parry::utils::hashmap::HashMap;
@@ -35,10 +39,18 @@ pub struct TilePalette {
     pub group_names: HashMap<String, GroupKey>,
 
     pub height: Real,
+    pub background_texture_origin: Point2<Real>,
 }
 
 impl Default for TilePalette {
     fn default() -> Self {
+        let groups = match toml::de::from_str::<TileGroupsDeserialize>(GROUPS) {
+            Ok(groups) => groups,
+            Err(error) => {
+                panic!("Error parsing palette:\n{error}");
+            }
+        };
+
         let mut tile_palette = Self {
             kinds: SmallSlotMap::default(),
             names: HashMap::default(),
@@ -47,13 +59,7 @@ impl Default for TilePalette {
             group_names: HashMap::default(),
 
             height: 0.0,
-        };
-
-        let groups = match toml::de::from_str::<TileGroupsDeserialize>(GROUPS) {
-            Ok(groups) => groups,
-            Err(error) => {
-                panic!("Error parsing palette:\n{error}");
-            }
+            background_texture_origin: groups.texture.background.origin.map(|x| x as Real).into(),
         };
 
         for deserialized in groups.groups.unwrap_or_default() {
@@ -112,6 +118,54 @@ impl Default for TilePalette {
 
 impl TilePalette {
     pub fn draw(&self, tile_atlas: &Texture2D, origin: Point2<Real>, debug: bool) {
+        let corner = origin - vector![TILE_SIZE_PIXELS, TILE_SIZE_PIXELS] / 4.0;
+
+        let size = vector![4, (self.height / TILE_SIZE_PIXELS).ceil() as i32 + 1];
+
+        for x in 0..size.x {
+            for y in 0..size.y {
+                let position = corner + vector![x, -y].map(|x| x as Real) * TILE_SIZE_PIXELS;
+
+                let offset = vector![
+                    if x == 0 {
+                        0
+                    } else if x == size.x - 1 {
+                        2
+                    } else {
+                        1
+                    },
+                    if y == 0 {
+                        0
+                    } else if y == size.y - 1 {
+                        2
+                    } else {
+                        1
+                    }
+                ];
+
+                macroquad::texture::draw_texture_ex(
+                    tile_atlas,
+                    position.x as f32,
+                    position.y as f32,
+                    Color::new(1.0, 1.0, 1.0, 1.0),
+                    DrawTextureParams {
+                        source: Some(Rect {
+                            x: (self.background_texture_origin.x
+                                + offset.x as Real * TILE_SIZE_PIXELS)
+                                as f32,
+                            y: (self.background_texture_origin.y
+                                + offset.y as Real * TILE_SIZE_PIXELS)
+                                as f32,
+                            w: TILE_SIZE_PIXELS as f32,
+                            h: TILE_SIZE_PIXELS as f32,
+                        }),
+                        flip_y: true,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+
         for (_, group) in &self.groups {
             for &(key, ref placement) in &group.occupants {
                 let tile_kind = &self.kinds[key];
