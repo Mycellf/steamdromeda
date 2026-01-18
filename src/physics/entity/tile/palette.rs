@@ -21,7 +21,7 @@ use crate::physics::{
 };
 
 pub const GROUP_PADDING: Real = 4.0;
-pub const MAX_WIDTH: Real = 28.0;
+pub const MAX_PALETTE_WIDTH: Real = 28.0;
 
 static TILES: Dir = include_dir!("steamdromeda/resources/tiles");
 static GROUPS: &str = include_str!("../../../../resources/palette.toml");
@@ -242,7 +242,7 @@ impl Group {
 
             let mut right_edge = position.x + tile_bounds.size().x;
 
-            if right_edge > MAX_WIDTH {
+            if right_edge > MAX_PALETTE_WIDTH {
                 position.x = 0.0;
                 position.y -= layer_height + GROUP_PADDING;
                 right_edge = tile_bounds.size().x;

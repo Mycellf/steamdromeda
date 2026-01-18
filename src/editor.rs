@@ -23,12 +23,14 @@ use crate::{
             tile::{
                 EntityTileData, EntityTileShape, TileConnection, TileDirection, TileFunctionKind,
                 TileMaterial,
-                palette::{self, TilePalette},
+                palette::{MAX_PALETTE_WIDTH, TilePalette},
             },
         },
         rapier_info::RapierInfo,
     },
 };
+
+pub const PALETTE_DISTANCE: Real = TILE_SIZE_PIXELS * 2.0;
 
 #[derive(Debug)]
 pub struct Editor {
@@ -1770,7 +1772,7 @@ impl Editor {
             tile_atlas,
             self.origin
                 + vector![
-                    -palette::MAX_WIDTH - TILE_SIZE_PIXELS * 1.5,
+                    -MAX_PALETTE_WIDTH - PALETTE_DISTANCE,
                     (self.size.y as Real * TILE_SIZE_PIXELS / 2.0 + tiles.height / 2.0).floor(),
                 ],
             debug,
