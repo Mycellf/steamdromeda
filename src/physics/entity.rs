@@ -292,7 +292,7 @@ impl Entity {
                             }
                         }
                     }
-                    TileFunctionKind::PipeConnector => {}
+                    TileFunctionKind::PipeConnector => (),
                 }
             }
 

@@ -254,25 +254,25 @@ impl Physics {
                             let flow_1 = &mut entity_1.tiles.flows[flow_key_1];
                             let flow_2 = &mut entity_2.tiles.flows[flow_key_2];
 
-                            if flow_1.fluid_kind.is_some()
-                                && flow_2.fluid_kind.is_some()
-                                && flow_1.fluid_kind != flow_2.fluid_kind
+                            if flow_1.fluid_kind.is_none()
+                                || flow_2.fluid_kind.is_none()
+                                || flow_1.fluid_kind == flow_2.fluid_kind
                             {
-                                continue;
+                                let total_capacity = flow_1.fluid_capacity + flow_2.fluid_capacity;
+                                let total_amount = flow_1.fluid_amount + flow_2.fluid_amount;
+                                let fluid_kind = flow_1.fluid_kind.or(flow_2.fluid_kind);
+
+                                flow_1.fluid_amount = (total_amount as u64
+                                    * flow_1.fluid_capacity as u64
+                                    / total_capacity as u64)
+                                    as u32;
+                                flow_1.fluid_amount =
+                                    flow_1.fluid_amount.min(flow_1.fluid_capacity);
+                                flow_2.fluid_amount = total_amount - flow_1.fluid_amount;
+
+                                flow_1.fluid_kind = fluid_kind;
+                                flow_2.fluid_kind = fluid_kind;
                             }
-
-                            let total_capacity = flow_1.fluid_capacity + flow_2.fluid_capacity;
-                            let total_amount = flow_1.fluid_amount + flow_2.fluid_amount;
-                            let fluid_kind = flow_1.fluid_kind.or(flow_2.fluid_kind);
-
-                            flow_1.fluid_amount =
-                                (total_amount as u64 * flow_1.fluid_capacity as u64
-                                    / total_capacity as u64) as u32;
-                            flow_1.fluid_amount = flow_1.fluid_amount.min(flow_1.fluid_capacity);
-                            flow_2.fluid_amount = total_amount - flow_1.fluid_amount;
-
-                            flow_1.fluid_kind = fluid_kind;
-                            flow_2.fluid_kind = fluid_kind;
 
                             for (tile, tile_kind) in [(tile_1, tile_kind_1), (tile_2, tile_kind_2)]
                             {
