@@ -134,7 +134,11 @@ impl GrabbingCursor {
         for (_, entity) in &mut self.entities {
             *entity = entity.rotate_counter_clockwise();
         }
-        self.offset = vector![-self.offset.y - TILE_SIZE_PIXELS, self.offset.x];
+        let mut rounded_offset =
+            (self.offset / TILE_SIZE_PIXELS).map(|x| x.floor() + 0.5) * TILE_SIZE_PIXELS;
+        let offset_offset = self.offset - rounded_offset;
+        rounded_offset = vector![-rounded_offset.y - TILE_SIZE_PIXELS, rounded_offset.x];
+        self.offset = rounded_offset + offset_offset;
         self.rotation_offset = self
             .rotation_offset
             .rotate_by(TileDirection::CounterClockwise);
